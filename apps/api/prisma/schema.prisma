@@ -1,0 +1,1377 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  INACTIVE
+}
+
+enum RoleCode {
+  CUSTOMER
+  FARMER
+  DDDP
+  FRANCHISE_PARTNER
+  INDEPENDENT_PARTNER
+  STAFF
+  ADMIN
+}
+
+enum DistrictState {
+  CLOSED
+  ONBOARDING
+  LIVE
+}
+
+enum FarmStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  CORRECTION_REQUESTED
+  APPROVED
+  PUBLISHED
+  PAUSED
+  SUSPENDED
+  REJECTED
+}
+
+enum PartnerType {
+  NONE
+  FRANCHISE
+  INDEPENDENT
+}
+
+enum MediaModerationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum RevisionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum CapacityReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum DDDPStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum DDDPRequestStatus {
+  PENDING
+  ASSIGNED
+  CANCELLED
+  REJECTED
+}
+
+enum EmailActionPurpose {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
+enum SlotStatus {
+  OPEN
+  FULL
+  PAUSED
+  CANCELLED
+}
+
+enum BookingStatus {
+  PENDING_PAYMENT
+  ARRIVAL_RESERVED
+  CONFIRMED
+  CHECKED_IN
+  COMPLETED
+  CANCELLED
+  EXPIRED
+  FAILED
+}
+
+enum QrPassStatus {
+  ISSUED
+  CHECKED_IN
+  CHECKED_OUT
+  REVOKED
+}
+
+enum PaymentProvider {
+  SANDBOX
+  RAZORPAY
+  OFFLINE
+}
+
+enum ExperienceCategory {
+  FARM_VISIT
+  PATTI_SAMAYAL
+  FARM_STAY
+  WORK_AT_FARM
+  NATURAL_LIVING
+  GROUP_PROGRAM
+  SEASONAL
+}
+
+enum GroupProgramType {
+  SCHOOL
+  CORPORATE
+  COMMUNITY
+}
+
+enum GroupProgramStatus {
+  REQUESTED
+  QUOTED
+  ACCEPTED
+  DECLINED
+  CONVERTED
+}
+
+enum CustomerTripStatus {
+  PLANNING
+  BOOKED
+  COMPLETED
+}
+
+enum LoyaltyTier {
+  EXPLORER
+  HARVEST_FRIEND
+  PATRON
+}
+
+enum LoyaltyEntryType {
+  EARN_VISIT
+  REDEEM_BOOKING
+  ADJUSTMENT
+}
+
+enum CommissionReceivableStatus {
+  OUTSTANDING
+  SETTLED
+}
+
+enum PaymentStatus {
+  CREATED
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  REFUNDED
+}
+
+enum RefundStatus {
+  REQUESTED
+  APPROVED
+  PROCESSED
+  FAILED
+  REJECTED
+}
+
+enum ReviewModerationStatus {
+  PUBLISHED
+  HIDDEN
+}
+
+enum EarningEntryType {
+  BOOKING_CREDIT
+  REFUND_DEBIT
+}
+
+enum CatalogueCategory {
+  FARM_CATEGORY
+  ACTIVITY_TAG
+  FACILITY_PRESET
+}
+
+enum GovernanceTicketKind {
+  MODERATION_APPEAL
+  SAFETY_INCIDENT
+  CUSTOMER_COMPLAINT
+  LISTING_QUALITY
+}
+
+enum GovernanceTicketStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+enum GovernancePriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum FranchiseAgreementStatus {
+  PENDING
+  SIGNED
+  EXPIRED
+  REVOKED
+}
+
+enum FranchiseTrainingStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum FranchiseInspectionOutcome {
+  NOT_INSPECTED
+  PASSED
+  ACTION_REQUIRED
+  FAILED
+}
+
+enum PayoutStatus {
+  PENDING
+  APPROVED
+  PAID
+  HELD
+  FAILED
+}
+
+model User {
+  id              String        @id @default(uuid()) @db.Uuid
+  email           String?       @unique
+  phone           String?       @unique
+  passwordHash    String?       @map("password_hash")
+  googleId        String?       @unique @map("google_id")
+  fullName        String?       @map("full_name")
+  preferredLocale String        @default("en") @map("preferred_locale")
+  emailVerifiedAt DateTime?     @map("email_verified_at")
+  phoneVerifiedAt DateTime?     @map("phone_verified_at")
+  status          AccountStatus @default(ACTIVE)
+  mfaEnabled       Boolean       @default(false) @map("mfa_enabled")
+  mfaSecret        String?       @map("mfa_secret")
+  pendingMfaSecret String?       @map("pending_mfa_secret")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  userRoles               UserRole[]                  @relation("UserRoleMember")
+  assignedRoles           UserRole[]                  @relation("UserRoleAssigner")
+  userPermissions         UserPermission[]            @relation("UserPermissionMember")
+  grantedUserPermissions  UserPermission[]            @relation("UserPermissionGranter")
+  farmerProfile           FarmerProfile?
+  staffProfile            StaffProfile?
+  dddpProfile             DDDPProfile?
+  partnerProfile          PartnerProfile?
+  staffDistrictScopes     StaffDistrictScope[]        @relation("StaffScopeUser")
+  assignedDistrictScopes  StaffDistrictScope[]        @relation("StaffScopeAssigner")
+  ownedFarms              Farm[]                      @relation("FarmOwner")
+  pausedFarms             Farm[]                      @relation("FarmPauser")
+  moderatedMedia          FarmMedia[]                 @relation("MediaModerator")
+  submittedRevisions      FarmRevision[]              @relation("RevisionSubmitter")
+  reviewedRevisions       FarmRevision[]              @relation("RevisionReviewer")
+  verificationReviews     VerificationReview[]        @relation("VerificationReviewer")
+  requestedCapacities     CapacityReview[]            @relation("CapacityRequester")
+  reviewedCapacities      CapacityReview[]            @relation("CapacityReviewer")
+  dddpSupportRequests     DDDPSupportRequest[]        @relation("DDDPRequestCreator")
+  assignedDddpAssignments FarmDDDPAssignment[]        @relation("DDDPAssignmentAssigner")
+  endedDddpAssignments    FarmDDDPAssignment[]        @relation("DDDPAssignmentEnder")
+  dddpFieldNotes          DDDPFieldNote[]             @relation("DDDPNoteAuthor")
+  sessions                Session[]
+  sentInvites             UserInvite[]                @relation("InviteSender")
+  emailActionTokens       EmailActionToken[]
+  phoneOtpChallenges      PhoneOtpChallenge[]
+  reconciledPayments      Payment[]                   @relation("PaymentReconciler")
+  auditLogs               AuditLog[]                  @relation("AuditActor")
+  commercialOverrides     PartnerCommercialOverride[]
+  customerBookings        Booking[]                   @relation("BookingCustomer")
+  cancelledBookings       Booking[]                   @relation("BookingCanceller")
+  checkedInPasses         QrVisitPass[]               @relation("QrPassCheckerIn")
+  checkedOutPasses        QrVisitPass[]               @relation("QrPassCheckerOut")
+  requestedRefunds        Refund[]                    @relation("RefundRequester")
+  processedRefunds        Refund[]                    @relation("RefundProcessor")
+  bookingReviews          BookingReview[]             @relation("ReviewCustomer")
+  partnerEarnings         PartnerEarning[]            @relation("EarningRecipient")
+  partnerPayouts          Payout[]                    @relation("PayoutRecipient")
+  requestedPayouts        Payout[]                    @relation("PayoutRequester")
+  approvedPayouts         Payout[]                    @relation("PayoutApprover")
+  paidPayouts             Payout[]                    @relation("PayoutPayer")
+  payoutProfile           UserPayoutProfile?
+  reportedTickets         GovernanceTicket[]          @relation("TicketReporter")
+  assignedTickets         GovernanceTicket[]          @relation("TicketAssignee")
+  resolvedTickets         GovernanceTicket[]          @relation("TicketResolver")
+  franchiseCompliance     FranchiseComplianceRecord?  @relation("FranchisePartnerCompliance")
+  arrivalCollections      Booking[]                   @relation("ArrivalCollector")
+  groupProgramRequests    GroupProgramRequest[]       @relation("GroupRequestCustomer")
+  customerTrips           CustomerTrip[]              @relation("CustomerTripOwner")
+  loyaltyAccount          LoyaltyAccount?
+  settledCommissions      CommissionReceivable[]      @relation("CommissionSettlementActor")
+  commissionReceivables   CommissionReceivable[]
+
+  @@map("users")
+}
+
+model Role {
+  id              String           @id @default(uuid()) @db.Uuid
+  code            RoleCode         @unique
+  name            String
+  description     String?
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  rolePermissions RolePermission[]
+  userRoles       UserRole[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id              String           @id @default(uuid()) @db.Uuid
+  key             String           @unique
+  description     String?
+  createdAt       DateTime         @default(now()) @map("created_at")
+  rolePermissions RolePermission[]
+  userPermissions UserPermission[]
+
+  @@map("permissions")
+}
+
+model UserPermission {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  permissionId String   @map("permission_id") @db.Uuid
+  grantedById  String?  @map("granted_by_id") @db.Uuid
+  grantedAt    DateTime @default(now()) @map("granted_at")
+
+  user       User       @relation("UserPermissionMember", fields: [userId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  grantedBy  User?      @relation("UserPermissionGranter", fields: [grantedById], references: [id], onDelete: SetNull)
+
+  @@unique([userId, permissionId])
+  @@index([permissionId])
+  @@map("user_permissions")
+}
+
+model RolePermission {
+  id           String   @id @default(uuid()) @db.Uuid
+  roleId       String   @map("role_id") @db.Uuid
+  permissionId String   @map("permission_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  roleId       String   @map("role_id") @db.Uuid
+  assignedById String?  @map("assigned_by_id") @db.Uuid
+  assignedAt   DateTime @default(now()) @map("assigned_at")
+
+  user       User  @relation("UserRoleMember", fields: [userId], references: [id], onDelete: Cascade)
+  role       Role  @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  assignedBy User? @relation("UserRoleAssigner", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@unique([userId, roleId])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+model District {
+  id        String        @id @default(uuid()) @db.Uuid
+  code      String        @unique
+  nameEn    String        @map("name_en")
+  nameTa    String        @map("name_ta")
+  state     DistrictState @default(CLOSED)
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+
+  farms           Farm[]
+  staffScopes     StaffDistrictScope[]
+  dddpProfiles    DDDPProfile[]
+  dddpAssignments FarmDDDPAssignment[]
+  analyticsEvents AnalyticsEvent[]
+
+  @@index([state])
+  @@map("districts")
+}
+
+model StaffProfile {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @unique @map("user_id") @db.Uuid
+  department String?
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("staff_profiles")
+}
+
+model StaffDistrictScope {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  districtId   String   @map("district_id") @db.Uuid
+  assignedById String?  @map("assigned_by_id") @db.Uuid
+  assignedAt   DateTime @default(now()) @map("assigned_at")
+
+  user       User     @relation("StaffScopeUser", fields: [userId], references: [id], onDelete: Cascade)
+  district   District @relation(fields: [districtId], references: [id], onDelete: Cascade)
+  assignedBy User?    @relation("StaffScopeAssigner", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@unique([userId, districtId])
+  @@index([districtId])
+  @@map("staff_district_scopes")
+}
+
+model FarmerProfile {
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String    @unique @map("user_id") @db.Uuid
+  displayName     String    @map("display_name")
+  bio             String?
+  termsAcceptedAt DateTime? @map("terms_accepted_at")
+  termsVersion    String?   @map("terms_version")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("farmer_profiles")
+}
+
+model Farm {
+  id                     String      @id @default(uuid()) @db.Uuid
+  slug                   String      @unique
+  farmerUserId           String      @map("farmer_user_id") @db.Uuid
+  districtId             String      @map("district_id") @db.Uuid
+  partnerType            PartnerType @default(NONE) @map("partner_type")
+  partnerBrandName       String?     @map("partner_brand_name")
+  categoryCode           String?     @map("category_code")
+  name                   String
+  nameTa                 String?     @map("name_ta")
+  story                  String?
+  storyTa                String?     @map("story_ta")
+  description            String?
+  descriptionTa          String?     @map("description_ta")
+  ownerRelationship      String?     @map("owner_relationship")
+  address                String?
+  villageArea            String?     @map("village_area")
+  city                   String?
+  taluk                  String?
+  pincode                String?
+  latitude               Decimal?    @db.Decimal(9, 6)
+  longitude              Decimal?    @db.Decimal(9, 6)
+  areaAcres              Decimal?    @map("area_acres") @db.Decimal(8, 2)
+  hasWell                Boolean?    @map("has_well")
+  hasPumpSet             Boolean?    @map("has_pump_set")
+  hasFencing             Boolean?    @map("has_fencing")
+  parkingInfo            String?     @map("parking_info")
+  vehicleCapacity        Int?        @map("vehicle_capacity")
+  diningAreaInfo         String?     @map("dining_area_info")
+  bathroomCount          Int?        @map("bathroom_count")
+  toiletCount            Int?        @map("toilet_count")
+  restingRoomCount       Int?        @map("resting_room_count")
+  roadAccessInfo         String?     @map("road_access_info")
+  carAccess              Boolean?    @map("car_access")
+  vanAccess              Boolean?    @map("van_access")
+  busAccess              Boolean?    @map("bus_access")
+  groupVisitSuitable     Boolean?    @map("group_visit_suitable")
+  hasDining              Boolean?    @map("has_dining")
+  hasFarmStay            Boolean?    @map("has_farm_stay")
+  farmStaySummary        String?     @map("farm_stay_summary")
+  suggestedCapacity      Int?        @map("suggested_capacity")
+  approvedCapacity       Int?        @map("approved_capacity")
+  publicContactPhone     String?     @map("public_contact_phone")
+  publicContactWhatsapp  String?     @map("public_contact_whatsapp")
+  publicContactConsent   Boolean     @default(false) @map("public_contact_consent")
+  publicContactConsentAt DateTime?   @map("public_contact_consent_at")
+  status                 FarmStatus  @default(DRAFT)
+  pausedByUserId         String?     @map("paused_by_user_id") @db.Uuid
+  sourceRejectedFarmId   String?     @map("source_rejected_farm_id") @db.Uuid
+  submittedAt            DateTime?   @map("submitted_at")
+  approvedAt             DateTime?   @map("approved_at")
+  publishedAt            DateTime?   @map("published_at")
+  createdAt              DateTime    @default(now()) @map("created_at")
+  updatedAt              DateTime    @updatedAt @map("updated_at")
+
+  farmerUser            User                   @relation("FarmOwner", fields: [farmerUserId], references: [id], onDelete: Restrict)
+  district              District               @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  pausedBy              User?                  @relation("FarmPauser", fields: [pausedByUserId], references: [id], onDelete: SetNull)
+  sourceRejectedFarm    Farm?                  @relation("RejectedFarmResubmission", fields: [sourceRejectedFarmId], references: [id], onDelete: SetNull)
+  resubmittedDrafts     Farm[]                 @relation("RejectedFarmResubmission")
+  media                 FarmMedia[]
+  activities            FarmActivity[]
+  facilities            FarmFacility[]
+  foodItems             FarmFoodItem[]
+  revisions             FarmRevision[]
+  verificationReviews   VerificationReview[]
+  capacityReviews       CapacityReview[]
+  dddpSupportRequests   DDDPSupportRequest[]
+  dddpAssignments       FarmDDDPAssignment[]
+  dddpFieldNotes        DDDPFieldNote[]
+  analyticsEvents       AnalyticsEvent[]
+  experiences           Experience[]
+  availabilitySlots     AvailabilitySlot[]
+  bookings              Booking[]
+  bookingReviews        BookingReview[]
+  partnerEarnings       PartnerEarning[]
+  governanceTickets     GovernanceTicket[]
+  groupProgramRequests  GroupProgramRequest[]
+  tripStops             CustomerTripStop[]
+  commissionReceivables CommissionReceivable[]
+
+  @@unique([id, districtId])
+  @@index([farmerUserId])
+  @@index([districtId, status])
+  @@index([status])
+  @@index([city])
+  @@index([categoryCode])
+  @@map("farms")
+}
+
+model FarmMedia {
+  id               String                @id @default(uuid()) @db.Uuid
+  farmId           String                @map("farm_id") @db.Uuid
+  storageKey       String                @map("storage_key")
+  url              String
+  mimeType         String                @map("mime_type")
+  sizeBytes        Int                   @map("size_bytes")
+  isCover          Boolean               @default(false) @map("is_cover")
+  sortOrder        Int                   @default(0) @map("sort_order")
+  moderationStatus MediaModerationStatus @default(PENDING) @map("moderation_status")
+  moderatedById    String?               @map("moderated_by_id") @db.Uuid
+  moderationReason String?               @map("moderation_reason")
+  createdAt        DateTime              @default(now()) @map("created_at")
+  updatedAt        DateTime              @updatedAt @map("updated_at")
+
+  farm        Farm  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  moderatedBy User? @relation("MediaModerator", fields: [moderatedById], references: [id], onDelete: SetNull)
+
+  @@index([farmId, sortOrder])
+  @@map("farm_media")
+}
+
+model FarmActivity {
+  id            String   @id @default(uuid()) @db.Uuid
+  farmId        String   @map("farm_id") @db.Uuid
+  nameEn        String   @map("name_en")
+  nameTa        String?  @map("name_ta")
+  descriptionEn String?  @map("description_en")
+  descriptionTa String?  @map("description_ta")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@index([farmId])
+  @@map("farm_activities")
+}
+
+model FarmFacility {
+  id            String   @id @default(uuid()) @db.Uuid
+  farmId        String   @map("farm_id") @db.Uuid
+  nameEn        String   @map("name_en")
+  nameTa        String?  @map("name_ta")
+  descriptionEn String?  @map("description_en")
+  descriptionTa String?  @map("description_ta")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@index([farmId])
+  @@map("farm_facilities")
+}
+
+model FarmFoodItem {
+  id            String   @id @default(uuid()) @db.Uuid
+  farmId        String   @map("farm_id") @db.Uuid
+  nameEn        String   @map("name_en")
+  nameTa        String?  @map("name_ta")
+  descriptionEn String?  @map("description_en")
+  descriptionTa String?  @map("description_ta")
+  mealType      String?  @map("meal_type")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@index([farmId])
+  @@map("farm_food_items")
+}
+
+model FarmRevision {
+  id            String         @id @default(uuid()) @db.Uuid
+  farmId        String         @map("farm_id") @db.Uuid
+  submittedById String         @map("submitted_by_id") @db.Uuid
+  payload       Json
+  status        RevisionStatus @default(PENDING)
+  reviewedById  String?        @map("reviewed_by_id") @db.Uuid
+  reviewReason  String?        @map("review_reason")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  reviewedAt    DateTime?      @map("reviewed_at")
+
+  farm        Farm  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  submittedBy User  @relation("RevisionSubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
+  reviewedBy  User? @relation("RevisionReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([farmId, status])
+  @@map("farm_revisions")
+}
+
+model VerificationReview {
+  id            String     @id @default(uuid()) @db.Uuid
+  farmId        String     @map("farm_id") @db.Uuid
+  reviewerId    String     @map("reviewer_id") @db.Uuid
+  fromStatus    FarmStatus @map("from_status")
+  toStatus      FarmStatus @map("to_status")
+  reason        String?
+  evidenceNotes String?    @map("evidence_notes")
+  createdAt     DateTime   @default(now()) @map("created_at")
+
+  farm     Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  reviewer User @relation("VerificationReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+
+  @@index([farmId, createdAt])
+  @@map("verification_reviews")
+}
+
+model CapacityReview {
+  id                String               @id @default(uuid()) @db.Uuid
+  farmId            String               @map("farm_id") @db.Uuid
+  requestedById     String               @map("requested_by_id") @db.Uuid
+  suggestedCapacity Int                  @map("suggested_capacity")
+  approvedCapacity  Int?                 @map("approved_capacity")
+  status            CapacityReviewStatus @default(PENDING)
+  reviewedById      String?              @map("reviewed_by_id") @db.Uuid
+  reason            String?
+  createdAt         DateTime             @default(now()) @map("created_at")
+  reviewedAt        DateTime?            @map("reviewed_at")
+
+  farm        Farm  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  requestedBy User  @relation("CapacityRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  reviewedBy  User? @relation("CapacityReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([farmId, status])
+  @@map("capacity_reviews")
+}
+
+model DDDPProfile {
+  id         String     @id @default(uuid()) @db.Uuid
+  userId     String     @unique @map("user_id") @db.Uuid
+  dddpCode   String     @unique @map("dddp_code")
+  districtId String     @map("district_id") @db.Uuid
+  status     DDDPStatus @default(ACTIVE)
+  createdAt  DateTime   @default(now()) @map("created_at")
+  updatedAt  DateTime   @updatedAt @map("updated_at")
+
+  user        User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  district    District             @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  assignments FarmDDDPAssignment[]
+  fieldNotes  DDDPFieldNote[]
+
+  @@unique([id, districtId])
+  @@index([districtId, status])
+  @@map("dddp_profiles")
+}
+
+model DDDPSupportRequest {
+  id            String            @id @default(uuid()) @db.Uuid
+  farmId        String            @map("farm_id") @db.Uuid
+  requestedById String            @map("requested_by_id") @db.Uuid
+  notes         String?
+  status        DDDPRequestStatus @default(PENDING)
+  createdAt     DateTime          @default(now()) @map("created_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
+
+  farm        Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  requestedBy User @relation("DDDPRequestCreator", fields: [requestedById], references: [id], onDelete: Restrict)
+
+  @@index([farmId, status])
+  @@map("dddp_support_requests")
+}
+
+model FarmDDDPAssignment {
+  id            String    @id @default(uuid()) @db.Uuid
+  farmId        String    @map("farm_id") @db.Uuid
+  dddpProfileId String    @map("dddp_profile_id") @db.Uuid
+  districtId    String    @map("district_id") @db.Uuid
+  assignedById  String    @map("assigned_by_id") @db.Uuid
+  isActive      Boolean   @default(true) @map("is_active")
+  assignedAt    DateTime  @default(now()) @map("assigned_at")
+  endedAt       DateTime? @map("ended_at")
+  endedById     String?   @map("ended_by_id") @db.Uuid
+  endReason     String?   @map("end_reason")
+
+  farm        Farm        @relation(fields: [farmId, districtId], references: [id, districtId], onDelete: Cascade)
+  dddpProfile DDDPProfile @relation(fields: [dddpProfileId, districtId], references: [id, districtId], onDelete: Restrict)
+  district    District    @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  assignedBy  User        @relation("DDDPAssignmentAssigner", fields: [assignedById], references: [id], onDelete: Restrict)
+  endedBy     User?       @relation("DDDPAssignmentEnder", fields: [endedById], references: [id], onDelete: SetNull)
+
+  @@index([farmId, isActive])
+  @@index([dddpProfileId, isActive])
+  @@map("farm_dddp_assignments")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  actorRole   String?  @map("actor_role")
+  action      String
+  targetType  String   @map("target_type")
+  targetId    String   @map("target_id")
+  oldState    Json?    @map("old_state")
+  newState    Json?    @map("new_state")
+  reason      String?
+  requestId   String?  @map("request_id")
+  ipAddress   String?  @map("ip_address")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  actorUser User? @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([targetType, targetId])
+  @@index([actorUserId, createdAt])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model Session {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  refreshTokenHash String    @unique @map("refresh_token_hash")
+  mfaVerified      Boolean   @default(false) @map("mfa_verified")
+  userAgent        String?   @map("user_agent")
+  ipAddress        String?   @map("ip_address")
+  expiresAt        DateTime  @map("expires_at")
+  revokedAt        DateTime? @map("revoked_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@map("sessions")
+}
+
+model UserInvite {
+  id          String    @id @default(uuid()) @db.Uuid
+  email       String
+  roleCode    RoleCode  @map("role_code")
+  tokenHash   String    @unique @map("token_hash")
+  districtIds String[]  @default([]) @map("district_ids") @db.Uuid
+  invitedById String    @map("invited_by_id") @db.Uuid
+  expiresAt   DateTime  @map("expires_at")
+  acceptedAt  DateTime? @map("accepted_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  invitedBy User @relation("InviteSender", fields: [invitedById], references: [id], onDelete: Restrict)
+
+  @@index([email, acceptedAt])
+  @@map("user_invites")
+}
+
+model EmailActionToken {
+  id          String             @id @default(uuid()) @db.Uuid
+  userId      String             @map("user_id") @db.Uuid
+  purpose     EmailActionPurpose
+  targetEmail String?            @map("target_email")
+  tokenHash   String             @unique @map("token_hash")
+  expiresAt DateTime           @map("expires_at")
+  usedAt    DateTime?          @map("used_at")
+  createdAt DateTime           @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@map("email_action_tokens")
+}
+
+model PhoneOtpChallenge {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  phone       String
+  purpose     String
+  codeHash    String    @map("code_hash")
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5) @map("max_attempts")
+  expiresAt   DateTime  @map("expires_at")
+  usedAt      DateTime? @map("used_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, createdAt])
+  @@map("phone_otp_challenges")
+}
+
+model AnalyticsEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  eventType   String   @map("event_type")
+  farmId      String?  @map("farm_id") @db.Uuid
+  districtId  String?  @map("district_id") @db.Uuid
+  locale      String?
+  platform    String   @default("web")
+  searchQuery String?  @map("search_query")
+  metadata    Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  farm     Farm?     @relation(fields: [farmId], references: [id], onDelete: SetNull)
+  district District? @relation(fields: [districtId], references: [id], onDelete: SetNull)
+
+  @@index([eventType, createdAt])
+  @@index([farmId, eventType, createdAt])
+  @@index([districtId, createdAt])
+  @@map("analytics_events")
+}
+
+model DDDPFieldNote {
+  id            String    @id @default(uuid()) @db.Uuid
+  farmId        String    @map("farm_id") @db.Uuid
+  dddpProfileId String    @map("dddp_profile_id") @db.Uuid
+  authorUserId  String    @map("author_user_id") @db.Uuid
+  note          String
+  visitDate     DateTime? @map("visit_date")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  farm        Farm        @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  dddpProfile DDDPProfile @relation(fields: [dddpProfileId], references: [id], onDelete: Cascade)
+  authorUser  User        @relation("DDDPNoteAuthor", fields: [authorUserId], references: [id], onDelete: Restrict)
+
+  @@index([farmId, createdAt])
+  @@index([dddpProfileId, createdAt])
+  @@map("dddp_field_notes")
+}
+
+model PartnerProfile {
+  id                String      @id @default(uuid()) @db.Uuid
+  userId            String      @unique @map("user_id") @db.Uuid
+  partnerType       PartnerType @map("partner_type")
+  businessBrandName String      @map("business_brand_name")
+  contactEmail      String?     @map("contact_email")
+  contactPhone      String?     @map("contact_phone")
+  websiteUrl        String?     @map("website_url")
+  description       String?
+  createdAt         DateTime    @default(now()) @map("created_at")
+  updatedAt         DateTime    @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([partnerType])
+  @@map("partner_profiles")
+}
+
+model PlatformCommercialConfig {
+  id                               String   @id @default("default")
+  defaultCommissionBps             Int      @default(0) @map("default_commission_bps")
+  defaultPayoutTaxBps              Int      @default(0) @map("default_payout_tax_bps")
+  defaultPlatformFeePaise          Int      @default(0) @map("default_platform_fee_paise")
+  fullRefundNoticeHours            Int      @default(24) @map("full_refund_notice_hours")
+  partialRefundNoticeHours         Int      @default(6) @map("partial_refund_notice_hours")
+  partialRefundBps                 Int      @default(5000) @map("partial_refund_bps")
+  smsOtpEnabled                    Boolean  @default(false) @map("sms_otp_enabled")
+  payOnArrivalEnabled              Boolean  @default(false) @map("pay_on_arrival_enabled")
+  payOnArrivalMaxActivePerCustomer Int      @default(2) @map("pay_on_arrival_max_active_per_customer")
+  payOnArrivalNoShowGraceHours     Int      @default(2) @map("pay_on_arrival_no_show_grace_hours")
+  loyaltyPointsPer100Inr           Int      @default(0) @map("loyalty_points_per_100_inr")
+  updatedById                      String?  @map("updated_by_id") @db.Uuid
+  createdAt                        DateTime @default(now()) @map("created_at")
+  updatedAt                        DateTime @updatedAt @map("updated_at")
+
+  @@map("platform_commercial_configs")
+}
+
+model PartnerCommercialOverride {
+  id               String   @id @default(uuid()) @db.Uuid
+  partnerUserId    String   @unique @map("partner_user_id") @db.Uuid
+  commissionBps    Int      @map("commission_bps")
+  platformFeePaise Int      @default(0) @map("platform_fee_paise")
+  notes            String?
+  updatedById      String?  @map("updated_by_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  partnerUser User @relation(fields: [partnerUserId], references: [id], onDelete: Cascade)
+
+  @@map("partner_commercial_overrides")
+}
+
+model Experience {
+  id                  String             @id @default(uuid()) @db.Uuid
+  farmId              String             @map("farm_id") @db.Uuid
+  titleEn             String             @map("title_en")
+  titleTa             String?            @map("title_ta")
+  descriptionEn       String?            @map("description_en")
+  descriptionTa       String?            @map("description_ta")
+  pricePerPersonPaise Int                @map("price_per_person_paise")
+  durationMinutes     Int                @default(120) @map("duration_minutes")
+  minGuests           Int                @default(1) @map("min_guests")
+  maxGuests           Int                @default(20) @map("max_guests")
+  isActive            Boolean            @default(true) @map("is_active")
+  category            ExperienceCategory @default(FARM_VISIT)
+  durationDays        Int                @default(1) @map("duration_days")
+  validFrom           DateTime?          @map("valid_from") @db.Date
+  validTo             DateTime?          @map("valid_to") @db.Date
+  seasonalNotes       String?            @map("seasonal_notes")
+  createdAt           DateTime           @default(now()) @map("created_at")
+  updatedAt           DateTime           @updatedAt @map("updated_at")
+
+  farm      Farm               @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  slots     AvailabilitySlot[]
+  bookings  Booking[]
+  tripStops CustomerTripStop[]
+
+  @@index([farmId, isActive])
+  @@index([category, isActive])
+  @@map("experiences")
+}
+
+model AvailabilitySlot {
+  id            String     @id @default(uuid()) @db.Uuid
+  farmId        String     @map("farm_id") @db.Uuid
+  experienceId  String     @map("experience_id") @db.Uuid
+  slotDate      DateTime   @map("slot_date") @db.Date
+  startTime     String     @map("start_time")
+  endTime       String     @map("end_time")
+  totalCapacity Int        @map("total_capacity")
+  bookedSeats   Int        @default(0) @map("booked_seats")
+  status        SlotStatus @default(OPEN)
+  createdAt     DateTime   @default(now()) @map("created_at")
+  updatedAt     DateTime   @updatedAt @map("updated_at")
+
+  farm       Farm       @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  experience Experience @relation(fields: [experienceId], references: [id], onDelete: Cascade)
+  bookings   Booking[]
+
+  @@index([farmId, slotDate, status])
+  @@index([experienceId, slotDate])
+  @@map("availability_slots")
+}
+
+model Booking {
+  id                       String        @id @default(uuid()) @db.Uuid
+  bookingCode              String        @unique @map("booking_code")
+  idempotencyKey           String        @unique @map("idempotency_key")
+  customerUserId           String        @map("customer_user_id") @db.Uuid
+  farmId                   String        @map("farm_id") @db.Uuid
+  experienceId             String        @map("experience_id") @db.Uuid
+  slotId                   String        @map("slot_id") @db.Uuid
+  slotDate                 DateTime      @map("slot_date") @db.Date
+  guestCount               Int           @map("guest_count")
+  unitPricePaise           Int           @map("unit_price_paise")
+  subtotalPaise            Int           @map("subtotal_paise")
+  platformFeePaise         Int           @default(0) @map("platform_fee_paise")
+  commissionBpsSnapshot    Int           @default(0) @map("commission_bps_snapshot")
+  platformCommissionPaise  Int           @default(0) @map("platform_commission_paise")
+  payoutTaxBps             Int           @default(0) @map("payout_tax_bps")
+  payoutTaxPaise           Int           @default(0) @map("payout_tax_paise")
+  farmerNetPaise           Int           @map("farmer_net_paise")
+  totalPayablePaise        Int           @map("total_payable_paise")
+  fullRefundNoticeHours    Int           @default(24) @map("full_refund_notice_hours")
+  partialRefundNoticeHours Int           @default(6) @map("partial_refund_notice_hours")
+  partialRefundBps         Int           @default(5000) @map("partial_refund_bps")
+  status                   BookingStatus @default(PENDING_PAYMENT)
+  expiresAt                DateTime?     @map("expires_at")
+  guestNotes               String?       @map("guest_notes")
+  confirmedAt              DateTime?     @map("confirmed_at")
+  cancelledAt              DateTime?     @map("cancelled_at")
+  cancelledById            String?       @map("cancelled_by_id") @db.Uuid
+  cancellationReason       String?       @map("cancellation_reason")
+  arrivalPaymentMethod     String?       @map("arrival_payment_method")
+  arrivalReceiptReference  String?       @map("arrival_receipt_reference")
+  arrivalCollectedAt       DateTime?     @map("arrival_collected_at")
+  arrivalCollectedById     String?       @map("arrival_collected_by_id") @db.Uuid
+  createdAt                DateTime      @default(now()) @map("created_at")
+  updatedAt                DateTime      @updatedAt @map("updated_at")
+
+  customer             User                  @relation("BookingCustomer", fields: [customerUserId], references: [id], onDelete: Restrict)
+  cancelledBy          User?                 @relation("BookingCanceller", fields: [cancelledById], references: [id], onDelete: SetNull)
+  arrivalCollectedBy   User?                 @relation("ArrivalCollector", fields: [arrivalCollectedById], references: [id], onDelete: SetNull)
+  farm                 Farm                  @relation(fields: [farmId], references: [id], onDelete: Restrict)
+  experience           Experience            @relation(fields: [experienceId], references: [id], onDelete: Restrict)
+  slot                 AvailabilitySlot      @relation(fields: [slotId], references: [id], onDelete: Restrict)
+  qrPass               QrVisitPass?
+  payments             Payment[]
+  refunds              Refund[]
+  review               BookingReview?
+  earnings             PartnerEarning[]
+  commissionReceivable CommissionReceivable?
+  groupProgramRequest  GroupProgramRequest?  @relation("ConvertedGroupBooking")
+  tripStops            CustomerTripStop[]
+  loyaltyEntries       LoyaltyLedger[]
+
+  @@index([customerUserId, createdAt])
+  @@index([farmId, status])
+  @@index([farmId, slotDate, status])
+  @@index([slotId, status])
+  @@index([status, expiresAt])
+  @@map("bookings")
+}
+
+model QrVisitPass {
+  id             String       @id @default(uuid()) @db.Uuid
+  bookingId      String       @unique @map("booking_id") @db.Uuid
+  passCode       String       @unique @map("pass_code")
+  signature      String
+  status         QrPassStatus @default(ISSUED)
+  checkedInAt    DateTime?    @map("checked_in_at")
+  checkedInById  String?      @map("checked_in_by_id") @db.Uuid
+  checkedOutAt   DateTime?    @map("checked_out_at")
+  checkedOutById String?      @map("checked_out_by_id") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+
+  booking      Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  checkedInBy  User?   @relation("QrPassCheckerIn", fields: [checkedInById], references: [id], onDelete: SetNull)
+  checkedOutBy User?   @relation("QrPassCheckerOut", fields: [checkedOutById], references: [id], onDelete: SetNull)
+
+  @@map("qr_visit_passes")
+}
+
+model Payment {
+  id                 String          @id @default(uuid()) @db.Uuid
+  bookingId          String          @map("booking_id") @db.Uuid
+  provider           PaymentProvider
+  idempotencyKey     String          @unique @map("idempotency_key")
+  providerOrderId    String          @unique @map("provider_order_id")
+  providerPaymentId  String?         @unique @map("provider_payment_id")
+  amountPaise        Int             @map("amount_paise")
+  currency           String          @default("INR")
+  status             PaymentStatus   @default(CREATED)
+  rawPayload         Json?           @map("raw_payload")
+  receiptReference   String?         @map("receipt_reference")
+  receivedAt         DateTime?       @map("received_at")
+  reconciledById     String?         @map("reconciled_by_id") @db.Uuid
+  reconciledReason   String?         @map("reconciled_reason")
+  lastWebhookEventId String?         @map("last_webhook_event_id")
+  verifiedAt         DateTime?       @map("verified_at")
+  createdAt          DateTime        @default(now()) @map("created_at")
+  updatedAt          DateTime        @updatedAt @map("updated_at")
+
+  booking      Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  reconciledBy User?    @relation("PaymentReconciler", fields: [reconciledById], references: [id], onDelete: SetNull)
+  refunds      Refund[]
+
+  @@index([bookingId, status])
+  @@map("payments")
+}
+
+model PaymentWebhookEvent {
+  id              String          @id @default(uuid()) @db.Uuid
+  provider        PaymentProvider
+  eventId         String          @map("event_id")
+  eventType       String          @map("event_type")
+  providerOrderId String?         @map("provider_order_id")
+  processedAt     DateTime        @default(now()) @map("processed_at")
+
+  @@unique([provider, eventId])
+  @@map("payment_webhook_events")
+}
+
+model Refund {
+  id                    String       @id @default(uuid()) @db.Uuid
+  bookingId             String       @map("booking_id") @db.Uuid
+  paymentId             String?      @map("payment_id") @db.Uuid
+  amountPaise           Int          @map("amount_paise")
+  status                RefundStatus @default(REQUESTED)
+  reason                String
+  providerRefundId      String?      @unique @map("provider_refund_id")
+  providerStatus        String?      @map("provider_status")
+  failureReason         String?      @map("failure_reason")
+  gatewayResponse       Json?        @map("gateway_response")
+  manualRefundReference String?      @map("manual_refund_reference")
+  requestedById         String       @map("requested_by_id") @db.Uuid
+  processedById         String?      @map("processed_by_id") @db.Uuid
+  processedAt           DateTime?    @map("processed_at")
+  createdAt             DateTime     @default(now()) @map("created_at")
+  updatedAt             DateTime     @updatedAt @map("updated_at")
+
+  booking     Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  payment     Payment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  requestedBy User     @relation("RefundRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  processedBy User?    @relation("RefundProcessor", fields: [processedById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([bookingId])
+  @@map("refunds")
+}
+
+model BookingReview {
+  id               String                 @id @default(uuid()) @db.Uuid
+  bookingId        String                 @unique @map("booking_id") @db.Uuid
+  farmId           String                 @map("farm_id") @db.Uuid
+  customerUserId   String                 @map("customer_user_id") @db.Uuid
+  rating           Int
+  comment          String?
+  moderationStatus ReviewModerationStatus @default(PUBLISHED) @map("moderation_status")
+  moderatedById    String?                @map("moderated_by_id") @db.Uuid
+  createdAt        DateTime               @default(now()) @map("created_at")
+  updatedAt        DateTime               @updatedAt @map("updated_at")
+
+  booking  Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  farm     Farm    @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  customer User    @relation("ReviewCustomer", fields: [customerUserId], references: [id], onDelete: Restrict)
+
+  @@index([farmId, moderationStatus, createdAt])
+  @@map("booking_reviews")
+}
+
+model PartnerEarning {
+  id            String           @id @default(uuid()) @db.Uuid
+  farmId        String           @map("farm_id") @db.Uuid
+  partnerUserId String           @map("partner_user_id") @db.Uuid
+  bookingId     String           @map("booking_id") @db.Uuid
+  entryType     EarningEntryType @map("entry_type")
+  amountPaise   Int              @map("amount_paise")
+  payoutId      String?          @map("payout_id") @db.Uuid
+  notes         String?
+  createdAt     DateTime         @default(now()) @map("created_at")
+
+  farm        Farm    @relation(fields: [farmId], references: [id], onDelete: Restrict)
+  partnerUser User    @relation("EarningRecipient", fields: [partnerUserId], references: [id], onDelete: Restrict)
+  booking     Booking @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  payout      Payout? @relation(fields: [payoutId], references: [id], onDelete: SetNull)
+
+  @@unique([bookingId, entryType])
+  @@index([partnerUserId, payoutId])
+  @@map("partner_earnings")
+}
+
+model Payout {
+  id                       String       @id @default(uuid()) @db.Uuid
+  partnerUserId            String       @map("partner_user_id") @db.Uuid
+  requestedByUserId        String?      @map("requested_by_user_id") @db.Uuid
+  grossAmountPaise         Int          @default(0) @map("gross_amount_paise")
+  deductionPaise           Int          @default(0) @map("deduction_paise")
+  deductionReason          String?      @map("deduction_reason")
+  settledReceivableCount   Int          @default(0) @map("settled_receivable_count")
+  payoutDestinationSummary String?      @map("payout_destination_summary")
+  amountPaise              Int          @map("amount_paise")
+  status                   PayoutStatus @default(PENDING)
+  referenceNote            String?      @map("reference_note")
+  settlementMethod         String?      @map("settlement_method")
+  settlementReference      String?      @map("settlement_reference")
+  approvedById             String?      @map("approved_by_id") @db.Uuid
+  paidById                 String?      @map("paid_by_id") @db.Uuid
+  paidAt                   DateTime?    @map("paid_at")
+  createdAt                DateTime     @default(now()) @map("created_at")
+  updatedAt                DateTime     @updatedAt @map("updated_at")
+
+  partnerUser User             @relation("PayoutRecipient", fields: [partnerUserId], references: [id], onDelete: Restrict)
+  requestedBy User?            @relation("PayoutRequester", fields: [requestedByUserId], references: [id], onDelete: SetNull)
+  approvedBy  User?            @relation("PayoutApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  paidBy      User?            @relation("PayoutPayer", fields: [paidById], references: [id], onDelete: SetNull)
+  earnings    PartnerEarning[]
+
+  @@index([partnerUserId, status])
+  @@index([requestedByUserId])
+  @@map("payouts")
+}
+
+model UserPayoutProfile {
+  id                String   @id @default(uuid()) @db.Uuid
+  userId            String   @unique @map("user_id") @db.Uuid
+  preferredMethod   String   @default("BANK_TRANSFER") @map("preferred_method")
+  accountHolderName String   @map("account_holder_name")
+  bankName          String?  @map("bank_name")
+  accountNumber     String?  @map("account_number")
+  ifscCode          String?  @map("ifsc_code")
+  upiId             String?  @map("upi_id")
+  panNumber         String?  @map("pan_number")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_payout_profiles")
+}
+
+model CommissionReceivable {
+  id                  String                     @id @default(uuid()) @db.Uuid
+  bookingId           String                     @unique @map("booking_id") @db.Uuid
+  farmId              String                     @map("farm_id") @db.Uuid
+  partnerUserId       String                     @map("partner_user_id") @db.Uuid
+  amountPaise         Int                        @map("amount_paise")
+  status              CommissionReceivableStatus @default(OUTSTANDING)
+  settlementReference String?                    @map("settlement_reference")
+  settledAt           DateTime?                  @map("settled_at")
+  settledById         String?                    @map("settled_by_id") @db.Uuid
+  createdAt           DateTime                   @default(now()) @map("created_at")
+  updatedAt           DateTime                   @updatedAt @map("updated_at")
+
+  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  farm      Farm    @relation(fields: [farmId], references: [id], onDelete: Restrict)
+  partner   User    @relation(fields: [partnerUserId], references: [id], onDelete: Restrict)
+  settledBy User?   @relation("CommissionSettlementActor", fields: [settledById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([partnerUserId, status])
+  @@map("commission_receivables")
+}
+
+model GroupProgramRequest {
+  id                 String             @id @default(uuid()) @db.Uuid
+  customerUserId     String             @map("customer_user_id") @db.Uuid
+  farmId             String             @map("farm_id") @db.Uuid
+  programType        GroupProgramType   @map("program_type")
+  preferredStartDate DateTime           @map("preferred_start_date") @db.Date
+  preferredEndDate   DateTime           @map("preferred_end_date") @db.Date
+  estimatedGuests    Int                @map("estimated_guests")
+  requirements       String?
+  status             GroupProgramStatus @default(REQUESTED)
+  quotedTotalPaise   Int?               @map("quoted_total_paise")
+  hostNotes          String?            @map("host_notes")
+  convertedBookingId String?            @unique @map("converted_booking_id") @db.Uuid
+  createdAt          DateTime           @default(now()) @map("created_at")
+  updatedAt          DateTime           @updatedAt @map("updated_at")
+
+  customer         User     @relation("GroupRequestCustomer", fields: [customerUserId], references: [id], onDelete: Restrict)
+  farm             Farm     @relation(fields: [farmId], references: [id], onDelete: Restrict)
+  convertedBooking Booking? @relation("ConvertedGroupBooking", fields: [convertedBookingId], references: [id], onDelete: SetNull)
+
+  @@index([farmId, status, createdAt])
+  @@index([customerUserId, createdAt])
+  @@map("group_program_requests")
+}
+
+model CustomerTrip {
+  id             String             @id @default(uuid()) @db.Uuid
+  customerUserId String             @map("customer_user_id") @db.Uuid
+  title          String
+  startDate      DateTime?          @map("start_date") @db.Date
+  endDate        DateTime?          @map("end_date") @db.Date
+  notes          String?
+  status         CustomerTripStatus @default(PLANNING)
+  shareSlug      String?            @unique @map("share_slug")
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
+
+  customer User               @relation("CustomerTripOwner", fields: [customerUserId], references: [id], onDelete: Cascade)
+  stops    CustomerTripStop[]
+
+  @@index([customerUserId, updatedAt])
+  @@map("customer_trips")
+}
+
+model CustomerTripStop {
+  id           String    @id @default(uuid()) @db.Uuid
+  tripId       String    @map("trip_id") @db.Uuid
+  farmId       String    @map("farm_id") @db.Uuid
+  sortOrder    Int       @map("sort_order")
+  plannedDate  DateTime? @map("planned_date") @db.Date
+  experienceId String?   @map("experience_id") @db.Uuid
+  bookingId    String?   @map("booking_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  trip       CustomerTrip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  farm       Farm         @relation(fields: [farmId], references: [id], onDelete: Restrict)
+  experience Experience?  @relation(fields: [experienceId], references: [id], onDelete: SetNull)
+  booking    Booking?     @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+
+  @@unique([tripId, sortOrder])
+  @@index([farmId, plannedDate])
+  @@map("customer_trip_stops")
+}
+
+model LoyaltyAccount {
+  id             String      @id @default(uuid()) @db.Uuid
+  userId         String      @unique @map("user_id") @db.Uuid
+  pointsBalance  Int         @default(0) @map("points_balance")
+  lifetimePoints Int         @default(0) @map("lifetime_points")
+  tier           LoyaltyTier @default(EXPLORER)
+  createdAt      DateTime    @default(now()) @map("created_at")
+  updatedAt      DateTime    @updatedAt @map("updated_at")
+
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entries LoyaltyLedger[]
+
+  @@map("loyalty_accounts")
+}
+
+model LoyaltyLedger {
+  id          String           @id @default(uuid()) @db.Uuid
+  accountId   String           @map("account_id") @db.Uuid
+  bookingId   String?          @map("booking_id") @db.Uuid
+  entryType   LoyaltyEntryType @map("entry_type")
+  pointsDelta Int              @map("points_delta")
+  description String
+  createdAt   DateTime         @default(now()) @map("created_at")
+
+  account LoyaltyAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  booking Booking?       @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+
+  @@unique([bookingId, entryType])
+  @@index([accountId, createdAt])
+  @@map("loyalty_ledger")
+}
+
+model ReferenceCatalogueItem {
+  id        String            @id @default(uuid()) @db.Uuid
+  category  CatalogueCategory
+  code      String
+  labelEn   String            @map("label_en")
+  labelTa   String?           @map("label_ta")
+  isActive  Boolean           @default(true) @map("is_active")
+  sortOrder Int               @default(0) @map("sort_order")
+  createdAt DateTime          @default(now()) @map("created_at")
+  updatedAt DateTime          @updatedAt @map("updated_at")
+
+  @@unique([category, code])
+  @@index([category, isActive, sortOrder])
+  @@map("reference_catalogue_items")
+}
+
+model GovernanceTicket {
+  id               String                 @id @default(uuid()) @db.Uuid
+  kind             GovernanceTicketKind
+  status           GovernanceTicketStatus @default(OPEN)
+  priority         GovernancePriority     @default(MEDIUM)
+  subject          String
+  description      String
+  farmId           String?                @map("farm_id") @db.Uuid
+  reporterUserId   String?                @map("reporter_user_id") @db.Uuid
+  assignedToUserId String?                @map("assigned_to_user_id") @db.Uuid
+  resolutionNotes  String?                @map("resolution_notes")
+  resolvedById     String?                @map("resolved_by_id") @db.Uuid
+  resolvedAt       DateTime?              @map("resolved_at")
+  createdAt        DateTime               @default(now()) @map("created_at")
+  updatedAt        DateTime               @updatedAt @map("updated_at")
+
+  farm       Farm? @relation(fields: [farmId], references: [id], onDelete: SetNull)
+  reporter   User? @relation("TicketReporter", fields: [reporterUserId], references: [id], onDelete: SetNull)
+  assignedTo User? @relation("TicketAssignee", fields: [assignedToUserId], references: [id], onDelete: SetNull)
+  resolvedBy User? @relation("TicketResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([status, priority, createdAt])
+  @@index([kind, status])
+  @@index([farmId])
+  @@map("governance_tickets")
+}
+
+model FranchiseComplianceRecord {
+  id                    String                     @id @default(uuid()) @db.Uuid
+  partnerUserId         String                     @unique @map("partner_user_id") @db.Uuid
+  territoryNotes        String?                    @map("territory_notes")
+  agreementCode         String?                    @map("agreement_code")
+  agreementStatus       FranchiseAgreementStatus   @default(PENDING) @map("agreement_status")
+  agreementSignedAt     DateTime?                  @map("agreement_signed_at")
+  trainingStatus        FranchiseTrainingStatus    @default(NOT_STARTED) @map("training_status")
+  trainingCompletedAt   DateTime?                  @map("training_completed_at")
+  inspectionOutcome     FranchiseInspectionOutcome @default(NOT_INSPECTED) @map("inspection_outcome")
+  lastInspectedAt       DateTime?                  @map("last_inspected_at")
+  correctiveActionNotes String?                    @map("corrective_action_notes")
+  feeRecordNotes        String?                    @map("fee_record_notes")
+  updatedById           String?                    @map("updated_by_id") @db.Uuid
+  createdAt             DateTime                   @default(now()) @map("created_at")
+  updatedAt             DateTime                   @updatedAt @map("updated_at")
+
+  partnerUser User @relation("FranchisePartnerCompliance", fields: [partnerUserId], references: [id], onDelete: Cascade)
+
+  @@map("franchise_compliance_records")
+}

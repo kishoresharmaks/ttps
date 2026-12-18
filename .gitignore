@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Turborepo
+.turbo/
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+.expo/
+web-build/
+*.tsbuildinfo
+apps/api/generated/
+
+# Environment files (never commit real secrets)
+.env
+.env.local
+.env.*.local
+
+# Logs & coverage
+logs/
+*.log
+coverage/
+uploads/
+apps/api/uploads/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db

@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "path": "skills",
+      "exclude": [
+        "suggest-awesome-github-copilot-agents",
+        "suggest-awesome-github-copilot-instructions",
+        "suggest-awesome-github-copilot-skills",
+        "landing-page-conversion-audit",
+        "playwright-explore-website",
+        "playwright-generate-test"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,675 @@
+import { Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { AdminAnalyticsQuery, PublicFarmsQuery, RecordPublicAnalyticsEventRequest, todayInIndia } from '@ttps/shared';
+import { Prisma, PrismaClient } from '../../generated/prisma/client';
+import { paginateDateIdKeyset } from '../common/cursor-pagination';
+import { PrismaService } from '../prisma/prisma.service';
+
+@Injectable()
+export class PublicService {
+  constructor(@Inject(PrismaService) private readonly prismaService: PrismaService) {}
+
+  private requireDb(): PrismaClient {
+    if (!this.prismaService.client) {
+      throw new ServiceUnavailableException({
+        code: 'DATABASE_UNAVAILABLE',
+        message: 'Database connection is not configured',
+      });
+    }
+    return this.prismaService.client;
+  }
+
+  async listPublicFarms(query: PublicFarmsQuery) {
+    const prisma = this.requireDb();
+    const andFilters: Prisma.FarmWhereInput[] = [
+      { status: 'PUBLISHED' },
+      { district: { state: 'LIVE' } },
+    ];
+
+    if (query.districtId) {
+      andFilters.push({ districtId: query.districtId });
+    }
+    if (query.districtCode) {
+      andFilters.push({ district: { code: query.districtCode } });
+    }
+    if (query.categoryCode) {
+      andFilters.push({ categoryCode: query.categoryCode });
+    }
+    if (query.city) {
+      andFilters.push({ city: { contains: query.city, mode: 'insensitive' } });
+    }
+    if (query.hasDining !== undefined) {
+      andFilters.push({ hasDining: query.hasDining });
+    }
+    if (query.hasFarmStay !== undefined) {
+      andFilters.push({ hasFarmStay: query.hasFarmStay });
+    }
+    if (query.groupVisitSuitable !== undefined) {
+      andFilters.push({ groupVisitSuitable: query.groupVisitSuitable });
+    }
+    if (query.search) {
+      andFilters.push({
+        OR: [
+          { name: { contains: query.search, mode: 'insensitive' } },
+          { nameTa: { contains: query.search, mode: 'insensitive' } },
+          { city: { contains: query.search, mode: 'insensitive' } },
+          { villageArea: { contains: query.search, mode: 'insensitive' } },
+          { taluk: { contains: query.search, mode: 'insensitive' } },
+          { description: { contains: query.search, mode: 'insensitive' } },
+          { descriptionTa: { contains: query.search, mode: 'insensitive' } },
+        ],
+      });
+    }
+
+    const where: Prisma.FarmWhereInput = { AND: andFilters };
+    const farmsPage = await paginateDateIdKeyset({
+      cursor: query.cursor,
+      direction: query.direction,
+      page: query.page,
+      limit: query.limit,
+      sortOrder: 'desc',
+      field: 'createdAt',
+      baseWhere: where as Record<string, unknown>,
+      findMany: ({ where: w, orderBy, take, skip }) =>
+        prisma.farm.findMany({
+          where: w as Prisma.FarmWhereInput,
+          orderBy: orderBy as Prisma.FarmOrderByWithRelationInput[],
+          take,
+          skip,
+          select: {
+            id: true,
+            slug: true,
+            name: true,
+            nameTa: true,
+            city: true,
+            villageArea: true,
+            taluk: true,
+            partnerType: true,
+            partnerBrandName: true,
+            categoryCode: true,
+            approvedCapacity: true,
+            hasDining: true,
+            hasFarmStay: true,
+            groupVisitSuitable: true,
+            publishedAt: true,
+            createdAt: true,
+            district: {
+              select: { id: true, code: true, nameEn: true, nameTa: true },
+            },
+            media: {
+              where: { moderationStatus: 'APPROVED' },
+              orderBy: [{ isCover: 'desc' }, { sortOrder: 'asc' }],
+              take: 1,
+              select: { id: true, url: true, isCover: true },
+            },
+          },
+        }),
+      findFirst: ({ where: w }) =>
+        prisma.farm.findFirst({ where: w as Prisma.FarmWhereInput, select: { id: true } }),
+      ...(query.cursor ? {} : { count: ({ where: w }) => prisma.farm.count({ where: w as Prisma.FarmWhereInput }) }),
+    });
+
+    const items = farmsPage.items;
+    const categoryCodes = Array.from(
+      new Set(items.map((item) => item.categoryCode).filter((c): c is string => Boolean(c)))
+    );
+    const categoryItems =
+      categoryCodes.length > 0
+        ? await prisma.referenceCatalogueItem.findMany({
+            where: { category: 'FARM_CATEGORY', code: { in: categoryCodes } },
+            select: { code: true, labelEn: true, labelTa: true },
+          })
+        : [];
+    const categoryByCode = new Map(categoryItems.map((c) => [c.code, c]));
+
+    return {
+      items: items.map((item) => ({
+        ...item,
+        category: item.categoryCode ? (categoryByCode.get(item.categoryCode) ?? null) : null,
+      })),
+      pagination: farmsPage.pagination,
+    };
+  }
+
+  async getPublicFarmBySlug(slug: string) {
+    const prisma = this.requireDb();
+    const farm = await prisma.farm.findFirst({
+      where: {
+        slug,
+        status: 'PUBLISHED',
+        district: { state: 'LIVE' },
+      },
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        nameTa: true,
+        story: true,
+        storyTa: true,
+        description: true,
+        descriptionTa: true,
+        partnerType: true,
+        partnerBrandName: true,
+        categoryCode: true,
+        address: true,
+        villageArea: true,
+        city: true,
+        taluk: true,
+        pincode: true,
+        latitude: true,
+        longitude: true,
+        areaAcres: true,
+        parkingInfo: true,
+        vehicleCapacity: true,
+        diningAreaInfo: true,
+        bathroomCount: true,
+        toiletCount: true,
+        restingRoomCount: true,
+        roadAccessInfo: true,
+        carAccess: true,
+        vanAccess: true,
+        busAccess: true,
+        groupVisitSuitable: true,
+        hasDining: true,
+        hasFarmStay: true,
+        farmStaySummary: true,
+        approvedCapacity: true,
+        publicContactConsent: true,
+        publicContactPhone: true,
+        publicContactWhatsapp: true,
+        publishedAt: true,
+        district: {
+          select: { id: true, code: true, nameEn: true, nameTa: true, state: true },
+        },
+        farmerUser: {
+          select: {
+            farmerProfile: { select: { displayName: true } },
+            partnerProfile: {
+              select: { businessBrandName: true, description: true, websiteUrl: true },
+            },
+          },
+        },
+        media: {
+          where: { moderationStatus: 'APPROVED' },
+          orderBy: [{ isCover: 'desc' }, { sortOrder: 'asc' }],
+          select: { id: true, url: true, isCover: true, sortOrder: true },
+        },
+        activities: {
+          orderBy: { createdAt: 'asc' },
+          select: { id: true, nameEn: true, nameTa: true, descriptionEn: true, descriptionTa: true },
+        },
+        facilities: {
+          orderBy: { createdAt: 'asc' },
+          select: { id: true, nameEn: true, nameTa: true, descriptionEn: true, descriptionTa: true },
+        },
+        foodItems: {
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true,
+            nameEn: true,
+            nameTa: true,
+            descriptionEn: true,
+            descriptionTa: true,
+            mealType: true,
+          },
+        },
+      },
+    });
+
+    if (!farm) {
+      throw new NotFoundException({
+        code: 'PUBLIC_FARM_NOT_FOUND',
+        message: 'Verified farm listing not found in a live district',
+      });
+    }
+
+    const category = farm.categoryCode
+      ? await prisma.referenceCatalogueItem.findUnique({
+          where: { category_code: { category: 'FARM_CATEGORY', code: farm.categoryCode } },
+          select: { code: true, labelEn: true, labelTa: true },
+        })
+      : null;
+
+    return {
+      id: farm.id,
+      slug: farm.slug,
+      name: farm.name,
+      nameTa: farm.nameTa,
+      story: farm.story,
+      storyTa: farm.storyTa,
+      description: farm.description,
+      descriptionTa: farm.descriptionTa,
+      partnerType: farm.partnerType,
+      partnerBrandName: farm.partnerBrandName,
+      partnerProfile:
+        farm.partnerType === 'INDEPENDENT' ? (farm.farmerUser.partnerProfile ?? null) : null,
+      categoryCode: farm.categoryCode,
+      category,
+      farmerDisplayName: farm.farmerUser.farmerProfile?.displayName ?? null,
+      address: farm.address,
+      villageArea: farm.villageArea,
+      city: farm.city,
+      taluk: farm.taluk,
+      pincode: farm.pincode,
+      latitude: farm.latitude !== null ? Number(farm.latitude) : null,
+      longitude: farm.longitude !== null ? Number(farm.longitude) : null,
+      areaAcres: farm.areaAcres !== null ? Number(farm.areaAcres) : null,
+      parkingInfo: farm.parkingInfo,
+      vehicleCapacity: farm.vehicleCapacity,
+      diningAreaInfo: farm.diningAreaInfo,
+      bathroomCount: farm.bathroomCount,
+      toiletCount: farm.toiletCount,
+      restingRoomCount: farm.restingRoomCount,
+      roadAccessInfo: farm.roadAccessInfo,
+      carAccess: farm.carAccess,
+      vanAccess: farm.vanAccess,
+      busAccess: farm.busAccess,
+      groupVisitSuitable: farm.groupVisitSuitable,
+      hasDining: farm.hasDining,
+      hasFarmStay: farm.hasFarmStay,
+      farmStaySummary: farm.farmStaySummary,
+      approvedCapacity: farm.approvedCapacity,
+      capacityInformationalOnly: true,
+      publicContactPhone: farm.publicContactConsent ? farm.publicContactPhone : null,
+      publicContactWhatsapp: farm.publicContactConsent ? farm.publicContactWhatsapp : null,
+      publishedAt: farm.publishedAt,
+      district: farm.district,
+      media: farm.media,
+      activities: farm.activities,
+      facilities: farm.facilities,
+      foodItems: farm.foodItems,
+    };
+  }
+
+  async listActiveCatalogues() {
+    const prisma = this.requireDb();
+    return prisma.referenceCatalogueItem.findMany({
+      where: { isActive: true },
+      orderBy: [{ category: 'asc' }, { sortOrder: 'asc' }, { labelEn: 'asc' }],
+    });
+  }
+
+  async recordAnalyticsEvent(dto: RecordPublicAnalyticsEventRequest) {
+    const prisma = this.requireDb();
+    let validFarmId: string | null = null;
+    let resolvedDistrictId: string | null = dto.districtId ?? null;
+
+    if (dto.farmId) {
+      const farm = await prisma.farm.findUnique({
+        where: { id: dto.farmId },
+        select: { id: true, districtId: true },
+      });
+      if (farm) {
+        validFarmId = farm.id;
+        if (!resolvedDistrictId) {
+          resolvedDistrictId = farm.districtId;
+        }
+      }
+    }
+
+    if (resolvedDistrictId) {
+      const district = await prisma.district.findUnique({
+        where: { id: resolvedDistrictId },
+        select: { id: true },
+      });
+      if (!district) {
+        resolvedDistrictId = null;
+      }
+    }
+
+    const created = await prisma.analyticsEvent.create({
+      data: {
+        eventType: dto.eventType,
+        farmId: validFarmId,
+        districtId: resolvedDistrictId,
+        locale: dto.locale ?? null,
+        platform: dto.platform,
+        searchQuery: dto.searchQuery ?? null,
+        metadata: (dto.metadata as Prisma.InputJsonValue | undefined) ?? undefined,
+      },
+      select: { id: true, eventType: true, createdAt: true },
+    });
+
+    return {
+      recorded: true,
+      id: created.id,
+      eventType: created.eventType,
+      intentOnly:
+        created.eventType === 'call_clicked' || created.eventType === 'whatsapp_clicked',
+    };
+  }
+
+  async getAnalyticsSummary(query: AdminAnalyticsQuery = {}) {
+    const prisma = this.requireDb();
+    const todayIso = todayInIndia();
+    const toIso = query.to ?? todayIso;
+    const defaultFromDate = new Date(`${toIso}T00:00:00+05:30`);
+    defaultFromDate.setUTCDate(defaultFromDate.getUTCDate() - 29);
+    const fromIso = query.from ?? todayInIndia(defaultFromDate);
+
+    const fromDate = new Date(`${fromIso}T00:00:00+05:30`);
+    const toDate = new Date(`${toIso}T23:59:59.999+05:30`);
+
+    const eventWhere: Prisma.AnalyticsEventWhereInput = {
+      createdAt: { gte: fromDate, lte: toDate },
+      ...(query.districtId ? { districtId: query.districtId } : {}),
+    };
+    const farmWhere: Prisma.FarmWhereInput = {
+      ...(query.districtId ? { districtId: query.districtId } : {}),
+    };
+    const bookingWhere: Prisma.BookingWhereInput = {
+      createdAt: { gte: fromDate, lte: toDate },
+      ...(query.districtId ? { farm: { districtId: query.districtId } } : {}),
+    };
+
+    const [
+      grouped,
+      byDistrictRaw,
+      byFarmRaw,
+      farmsByStatusRaw,
+      publishedByDistrictRaw,
+      bookingsByStatusRaw,
+    ] = await Promise.all([
+      prisma.analyticsEvent.groupBy({
+        by: ['eventType'],
+        where: eventWhere,
+        _count: { id: true },
+        orderBy: { eventType: 'asc' },
+      }),
+      prisma.analyticsEvent.groupBy({
+        by: ['districtId'],
+        where: { ...eventWhere, districtId: query.districtId ? query.districtId : { not: null } },
+        _count: { id: true },
+      }),
+      prisma.analyticsEvent.groupBy({
+        by: ['farmId'],
+        where: { ...eventWhere, farmId: { not: null } },
+        _count: { id: true },
+        orderBy: { _count: { id: 'desc' } },
+        take: 10,
+      }),
+      prisma.farm.groupBy({
+        by: ['status'],
+        where: farmWhere,
+        _count: { id: true },
+        orderBy: { status: 'asc' },
+      }),
+      prisma.farm.groupBy({
+        by: ['districtId'],
+        where: { ...farmWhere, status: 'PUBLISHED' },
+        _count: { id: true },
+      }),
+      prisma.booking.groupBy({
+        by: ['status'],
+        where: bookingWhere,
+        _count: { id: true },
+      }),
+    ]);
+
+    const [
+      capturedPaymentsAgg,
+      processedRefundsAgg,
+      settledPayoutsAgg,
+      dailyEventsRaw,
+      topFarmMetricsRaw,
+    ] = await Promise.all([
+      prisma.payment.aggregate({
+        where: {
+          status: 'CAPTURED',
+          createdAt: { gte: fromDate, lte: toDate },
+          ...(query.districtId ? { booking: { farm: { districtId: query.districtId } } } : {}),
+        },
+        _sum: { amountPaise: true },
+        _count: { id: true },
+      }),
+      prisma.refund.aggregate({
+        where: {
+          status: 'PROCESSED',
+          createdAt: { gte: fromDate, lte: toDate },
+          ...(query.districtId ? { booking: { farm: { districtId: query.districtId } } } : {}),
+        },
+        _sum: { amountPaise: true },
+        _count: { id: true },
+      }),
+      prisma.payout.aggregate({
+        where: {
+          status: 'PAID',
+          paidAt: { gte: fromDate, lte: toDate },
+        },
+        _sum: { amountPaise: true },
+        _count: { id: true },
+      }),
+      query.districtId
+        ? prisma.$queryRaw<Array<{ day: string; event_type: string; count: bigint }>>`
+            SELECT
+              TO_CHAR(("created_at" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD') AS day,
+              "event_type",
+              COUNT(*)::bigint AS count
+            FROM "analytics_events"
+            WHERE "created_at" >= ${fromDate}
+              AND "created_at" <= ${toDate}
+              AND "district_id" = ${query.districtId}::uuid
+            GROUP BY 1, 2
+            ORDER BY 1 ASC
+          `
+        : prisma.$queryRaw<Array<{ day: string; event_type: string; count: bigint }>>`
+            SELECT
+              TO_CHAR(("created_at" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD') AS day,
+              "event_type",
+              COUNT(*)::bigint AS count
+            FROM "analytics_events"
+            WHERE "created_at" >= ${fromDate}
+              AND "created_at" <= ${toDate}
+            GROUP BY 1, 2
+            ORDER BY 1 ASC
+          `,
+      query.districtId
+        ? prisma.$queryRaw<
+            Array<{
+              farm_id: string;
+              views: bigint;
+              call_clicks: bigint;
+              whatsapp_clicks: bigint;
+              total: bigint;
+            }>
+          >`
+            SELECT
+              "farm_id"::text,
+              COUNT(*) FILTER (WHERE "event_type" = 'farm_profile_viewed')::bigint AS views,
+              COUNT(*) FILTER (WHERE "event_type" = 'call_clicked')::bigint AS call_clicks,
+              COUNT(*) FILTER (WHERE "event_type" = 'whatsapp_clicked')::bigint AS whatsapp_clicks,
+              COUNT(*)::bigint AS total
+            FROM "analytics_events"
+            WHERE "farm_id" IS NOT NULL
+              AND "created_at" >= ${fromDate}
+              AND "created_at" <= ${toDate}
+              AND "district_id" = ${query.districtId}::uuid
+            GROUP BY "farm_id"
+            ORDER BY total DESC
+            LIMIT 10
+          `
+        : prisma.$queryRaw<
+            Array<{
+              farm_id: string;
+              views: bigint;
+              call_clicks: bigint;
+              whatsapp_clicks: bigint;
+              total: bigint;
+            }>
+          >`
+            SELECT
+              "farm_id"::text,
+              COUNT(*) FILTER (WHERE "event_type" = 'farm_profile_viewed')::bigint AS views,
+              COUNT(*) FILTER (WHERE "event_type" = 'call_clicked')::bigint AS call_clicks,
+              COUNT(*) FILTER (WHERE "event_type" = 'whatsapp_clicked')::bigint AS whatsapp_clicks,
+              COUNT(*)::bigint AS total
+            FROM "analytics_events"
+            WHERE "farm_id" IS NOT NULL
+              AND "created_at" >= ${fromDate}
+              AND "created_at" <= ${toDate}
+            GROUP BY "farm_id"
+            ORDER BY total DESC
+            LIMIT 10
+          `,
+    ]);
+
+    const districtIds = Array.from(
+      new Set([
+        ...byDistrictRaw.map((d) => d.districtId).filter((id): id is string => Boolean(id)),
+        ...publishedByDistrictRaw.map((d) => d.districtId),
+      ])
+    );
+    const farmIds = byFarmRaw.map((f) => f.farmId).filter((id): id is string => Boolean(id));
+
+    const [districts, farms] = await Promise.all([
+      districtIds.length > 0
+        ? prisma.district.findMany({
+            where: { id: { in: districtIds } },
+            select: { id: true, nameEn: true, nameTa: true, state: true },
+          })
+        : [],
+      farmIds.length > 0
+        ? prisma.farm.findMany({
+            where: { id: { in: farmIds } },
+            select: { id: true, name: true, nameTa: true, slug: true },
+          })
+        : [],
+    ]);
+
+    const distMap = new Map(districts.map((d) => [d.id, d]));
+    const farmMap = new Map(farms.map((f) => [f.id, f]));
+    const farmMetricMap = new Map(
+      topFarmMetricsRaw.map((m) => {
+        const views = Number(m.views);
+        const callClicks = Number(m.call_clicks);
+        const whatsappClicks = Number(m.whatsapp_clicks);
+        const contactIntentClicks = callClicks + whatsappClicks;
+        return [
+          m.farm_id,
+          {
+            views,
+            callClicks,
+            whatsappClicks,
+            contactIntentClicks,
+            viewToContactIntentRatio:
+              views > 0 ? Number((contactIntentClicks / views).toFixed(2)) : null,
+          },
+        ];
+      })
+    );
+
+    const dailyMap = new Map<
+      string,
+      {
+        date: string;
+        searches: number;
+        views: number;
+        contactIntentClicks: number;
+        otherEvents: number;
+        total: number;
+      }
+    >();
+    for (const row of dailyEventsRaw) {
+      const count = Number(row.count);
+      const bucket = dailyMap.get(row.day) ?? {
+        date: row.day,
+        searches: 0,
+        views: 0,
+        contactIntentClicks: 0,
+        otherEvents: 0,
+        total: 0,
+      };
+      if (row.event_type === 'search') bucket.searches += count;
+      else if (row.event_type === 'farm_profile_viewed') bucket.views += count;
+      else if (row.event_type === 'call_clicked' || row.event_type === 'whatsapp_clicked') {
+        bucket.contactIntentClicks += count;
+      } else {
+        bucket.otherEvents += count;
+      }
+      bucket.total += count;
+      dailyMap.set(row.day, bucket);
+    }
+
+    const totalEvents = grouped.reduce((sum, g) => sum + g._count.id, 0);
+    const totalViews =
+      grouped.find((g) => g.eventType === 'farm_profile_viewed')?._count.id ?? 0;
+    const totalCallClicks = grouped.find((g) => g.eventType === 'call_clicked')?._count.id ?? 0;
+    const totalWhatsappClicks =
+      grouped.find((g) => g.eventType === 'whatsapp_clicked')?._count.id ?? 0;
+    const totalContactIntentClicks = totalCallClicks + totalWhatsappClicks;
+
+    return {
+      contactClicksRepresentIntentOnly: true,
+      filters: {
+        from: fromIso,
+        to: toIso,
+        districtId: query.districtId ?? null,
+      },
+      generatedAt: new Date().toISOString(),
+      totals: {
+        totalEvents,
+        totalViews,
+        totalCallClicks,
+        totalWhatsappClicks,
+        totalContactIntentClicks,
+        viewToContactIntentRatio:
+          totalViews > 0 ? Number((totalContactIntentClicks / totalViews).toFixed(2)) : null,
+      },
+      countsByEventType: grouped.map((g) => ({
+        eventType: g.eventType,
+        count: g._count.id,
+        intentOnly: g.eventType === 'call_clicked' || g.eventType === 'whatsapp_clicked',
+      })),
+      countsByDistrict: byDistrictRaw.map((d) => ({
+        districtId: d.districtId,
+        district: d.districtId ? distMap.get(d.districtId) ?? null : null,
+        count: d._count.id,
+      })),
+      dailySeries: Array.from(dailyMap.values()),
+      topFarms: byFarmRaw.map((f) => ({
+        farmId: f.farmId,
+        farm: f.farmId ? farmMap.get(f.farmId) ?? null : null,
+        count: f._count.id,
+        metrics: f.farmId ? farmMetricMap.get(f.farmId) ?? null : null,
+      })),
+      farmsByLifecycleStatus: farmsByStatusRaw.map((row) => ({
+        status: row.status,
+        count: row._count.id,
+      })),
+      publishedFarmsByDistrict: publishedByDistrictRaw.map((row) => ({
+        districtId: row.districtId,
+        district: distMap.get(row.districtId) ?? null,
+        count: row._count.id,
+      })),
+      marketplaceOperations: {
+        bookingsByStatus: bookingsByStatusRaw.map((b) => ({
+          status: b.status,
+          count: b._count.id,
+        })),
+        capturedPaymentsCount: capturedPaymentsAgg._count.id,
+        capturedPaymentsPaise: capturedPaymentsAgg._sum?.amountPaise ?? 0,
+        processedRefundsCount: processedRefundsAgg._count.id,
+        processedRefundsPaise: processedRefundsAgg._sum?.amountPaise ?? 0,
+        settledPayoutsCount: settledPayoutsAgg._count.id,
+        settledPayoutsPaise: settledPayoutsAgg._sum?.amountPaise ?? 0,
+        payoutDistrictScopeNote:
+          'Payouts are batched per partner across farms and are shown platform-wide regardless of district filter.',
+      },
+      unavailableCapabilities: [
+        {
+          key: 'ai_assistant',
+          label: 'AI BI Assistant',
+          status: 'UNAVAILABLE_PLANNED',
+          reason:
+            'Disabled pending separate AI provider selection, prompt auditing, and data governance approval.',
+        },
+        {
+          key: 'scheduled_reports',
+          label: 'Scheduled Reports',
+          status: 'UNAVAILABLE_PLANNED',
+          reason:
+            'Disabled pending approved report delivery schedule, recipients, and retention policy.',
+        },
+      ],
+    };
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "TTPS",
+    "slug": "ttps-mobile",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "ttps",
+    "platforms": ["ios", "android", "web"],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.thathathotam.ttps"
+    },
+    "android": {
+      "package": "com.thathathotam.ttps"
+    }
+  }
+}

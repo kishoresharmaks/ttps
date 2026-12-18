@@ -1,0 +1,65 @@
+import { resolveLocale } from '@ttps/shared';
+import { HomeExperienceSwitcher } from '../../components/HomeExperienceSwitcher';
+import { ResolvedFeaturedFarm } from '../../components/LandingShowcase';
+import {
+  fetchLiveDistricts,
+  fetchPublicFarmAvailability,
+  fetchPublicFarmReviews,
+  fetchPublicFarms,
+  resolvePublicMediaUrl,
+} from '../../lib/public-api';
+
+export const dynamic = 'force-dynamic';
+
+export default async function LocalizedHomePage({
+  params,
+}: Readonly<{
+  params: Promise<{ locale: string }>;
+}>) {
+  const { locale: rawLocale } = await params;
+  const locale = resolveLocale(rawLocale);
+
+  const [districts, featured] = await Promise.all([
+    fetchLiveDistricts(),
+    fetchPublicFarms({}),
+  ]);
+
+  const enrichmentResults = await Promise.all(
+    featured.items.map(async (farm) => {
+      const [reviewSummary, availability] = await Promise.all([
+        fetchPublicFarmReviews(farm.slug)
+          .then((res) => ({ total: res.total, averageRating: res.averageRating }))
+          .catch(() => ({ total: 0, averageRating: null })),
+        fetchPublicFarmAvailability(farm.slug).catch(() => null),
+      ]);
+
+      const activePrices = (availability?.experiences ?? [])
+        .map((exp) => exp.pricePerPersonPaise)
+        .filter((p) => typeof p === 'number' && p > 0);
+      const minPricePaise = activePrices.length > 0 ? Math.min(...activePrices) : null;
+
+      return {
+        reviewSummary,
+        minPricePaise,
+        experienceCount: availability?.experiences.length ?? 0,
+      };
+    }),
+  );
+
+  const featuredFarms: ResolvedFeaturedFarm[] = featured.items.map((farm, idx) => ({
+    ...farm,
+    coverUrl: farm.media[0] ? resolvePublicMediaUrl(farm.media[0].url) : null,
+    reviewSummary: enrichmentResults[idx]?.reviewSummary ?? { total: 0, averageRating: null },
+    minPricePaise: enrichmentResults[idx]?.minPricePaise ?? null,
+    experienceCount: enrichmentResults[idx]?.experienceCount ?? 0,
+  }));
+
+  return (
+    <HomeExperienceSwitcher
+      locale={locale}
+      districts={districts}
+      featuredFarms={featuredFarms}
+      totalVerifiedFarms={featured.pagination.total ?? featuredFarms.length}
+    />
+  );
+}

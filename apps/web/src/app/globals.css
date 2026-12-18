@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-sans), var(--font-tamil), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-sans), var(--font-tamil), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --color-forest-green: #244b35;
+  --color-leaf-green: #6f8f48;
+  --color-harvest-gold: #d7a85b;
+  --color-warm-cream: #f5f1e7;
+  --color-earth-brown: #79543b;
+  --color-charcoal-green: #25342b;
+  --color-harvest-cream: #f5f1e7;
+  --color-harvest-sand: #ebe4d4;
+  --color-canopy: #244b35;
+  --color-canopy-deep: #1b3827;
+  --color-terracotta: #79543b;
+  --color-turmeric: #d7a85b;
+  --color-soil: #25342b;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    overflow-x: clip;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #f5f1e7;
+    color: #25342b;
+    overflow-x: clip;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.harvest-grain {
+  background-image: radial-gradient(rgba(28, 39, 30, 0.045) 1px, transparent 0);
+  background-size: 22px 22px;
+}
+
+.editorial-shadow {
+  box-shadow:
+    0 22px 48px -24px rgba(27, 94, 63, 0.2),
+    0 6px 18px -10px rgba(28, 39, 30, 0.09);
+}
+
+.ttps-select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  background-image: none;
+}
+
+.ttps-select::-ms-expand {
+  display: none;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background-color: #ffffff !important;
+    color: #111111 !important;
+  }
+}
