@@ -16,6 +16,8 @@ import {
   AdminUsersQuery,
   ChangePasswordRequest,
   CreateInviteRequest,
+  DeleteAccountRequest,
+  DisableMfaRequest,
   EmailVerificationConfirmRequest,
   EmailVerificationRequest,
   GoogleLoginRequest,
@@ -33,6 +35,8 @@ import { paginateDateIdKeyset } from '../common/cursor-pagination';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthenticatedUser, JwtAccessPayload } from './auth.types';
 import {
+  decryptSecretAtRest,
+  encryptSecretAtRest,
   generateOpaqueToken,
   hashOpaqueToken,
   hashPassword,
@@ -273,7 +277,11 @@ export class AuthService {
           message: 'Multi-factor authentication code is required',
         });
       }
-      if (!user.mfaSecret || !verifyTotpCode(user.mfaSecret, dto.totpCode)) {
+      const env = loadApiEnv();
+      const plainSecret = user.mfaSecret
+        ? decryptSecretAtRest(user.mfaSecret, env.MFA_ENCRYPTION_KEY ?? env.JWT_ACCESS_SECRET)
+        : null;
+      if (!plainSecret || !verifyTotpCode(plainSecret, dto.totpCode)) {
         throw new UnauthorizedException({
           code: 'INVALID_MFA_CODE',
           message: 'Invalid multi-factor authentication code',
@@ -379,7 +387,11 @@ export class AuthService {
           message: 'Multi-factor authentication code is required',
         });
       }
-      if (!user.mfaSecret || !verifyTotpCode(user.mfaSecret, dto.totpCode)) {
+      const env = loadApiEnv();
+      const plainSecret = user.mfaSecret
+        ? decryptSecretAtRest(user.mfaSecret, env.MFA_ENCRYPTION_KEY ?? env.JWT_ACCESS_SECRET)
+        : null;
+      if (!plainSecret || !verifyTotpCode(plainSecret, dto.totpCode)) {
         throw new UnauthorizedException({
           code: 'INVALID_MFA_CODE',
           message: 'Invalid multi-factor authentication code',
@@ -576,9 +588,10 @@ export class AuthService {
 
     const secret = generateTotpSecret();
     const env = loadApiEnv();
+    const encKey = env.MFA_ENCRYPTION_KEY ?? env.JWT_ACCESS_SECRET;
     await prisma.user.update({
       where: { id: actor.userId },
-      data: { pendingMfaSecret: secret },
+      data: { pendingMfaSecret: encryptSecretAtRest(secret, encKey) },
     });
 
     const label = user.email ?? user.phone ?? user.id;
@@ -596,6 +609,8 @@ export class AuthService {
   ): Promise<{ mfaEnabled: true; mfaVerified: true }> {
     const prisma = this.requireDb();
     const user = await prisma.user.findUnique({ where: { id: userId } });
+    const env = loadApiEnv();
+    const encKey = env.MFA_ENCRYPTION_KEY ?? env.JWT_ACCESS_SECRET;
     const secretToVerify = user?.pendingMfaSecret ?? user?.mfaSecret ?? null;
     if (!user || !secretToVerify) {
       throw new BadRequestException({
@@ -604,7 +619,8 @@ export class AuthService {
       });
     }
 
-    if (!verifyTotpCode(secretToVerify, code)) {
+    const plainSecret = decryptSecretAtRest(secretToVerify, encKey);
+    if (!verifyTotpCode(plainSecret, code)) {
       throw new UnauthorizedException({
         code: 'INVALID_MFA_CODE',
         message: 'Invalid verification code',
@@ -617,7 +633,7 @@ export class AuthService {
         where: { id: userId },
         data: {
           mfaEnabled: true,
-          mfaSecret: secretToVerify,
+          mfaSecret: encryptSecretAtRest(plainSecret, encKey),
           pendingMfaSecret: null,
         },
       }),
@@ -1461,6 +1477,148 @@ export class AuthService {
         mfaVerified: session.mfaVerified,
       },
     };
+  }
+
+  async deleteOwnAccount(
+    actor: AuthenticatedUser,
+    dto: DeleteAccountRequest,
+    meta: RequestMeta
+  ): Promise<{ deleted: true }> {
+    const prisma = this.requireDb();
+    const user = await prisma.user.findUnique({
+      where: { id: actor.userId },
+      select: {
+        id: true,
+        status: true,
+        passwordHash: true,
+        email: true,
+      },
+    });
+    if (!user || user.status !== 'ACTIVE') {
+      throw new UnauthorizedException({
+        code: 'ACCOUNT_NOT_ACTIVE',
+        message: 'Account is not active',
+      });
+    }
+
+    if (user.passwordHash) {
+      if (!dto.password) {
+        throw new BadRequestException({
+          code: 'PASSWORD_REQUIRED',
+          message: 'Enter your current password to delete your account',
+        });
+      }
+      const valid = await verifyPassword(user.passwordHash, dto.password);
+      if (!valid) {
+        throw new UnauthorizedException({
+          code: 'INVALID_PASSWORD',
+          message: 'Current password is incorrect',
+        });
+      }
+    }
+
+    const now = new Date();
+    const anonymizedEmail = `deleted+${user.id}@deleted.ttps.invalid`;
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: user.id },
+        data: {
+          email: anonymizedEmail,
+          phone: null,
+          fullName: 'Deleted User',
+          passwordHash: null,
+          googleId: null,
+          mfaEnabled: false,
+          mfaSecret: null,
+          pendingMfaSecret: null,
+          emailVerifiedAt: null,
+          phoneVerifiedAt: null,
+          status: 'INACTIVE',
+        },
+      }),
+      prisma.session.updateMany({
+        where: { userId: user.id, revokedAt: null },
+        data: { revokedAt: now },
+      }),
+      prisma.auditLog.create({
+        data: {
+          actorUserId: user.id,
+          actorRole: actor.roles.join(','),
+          action: 'ACCOUNT_DELETED_BY_USER',
+          targetType: 'User',
+          targetId: user.id,
+          reason: 'User-initiated account deletion (anonymized)',
+          ipAddress: meta.ipAddress ?? null,
+        },
+      }),
+    ]);
+
+    return { deleted: true };
+  }
+
+  async disableMfa(
+    actor: AuthenticatedUser,
+    dto: DisableMfaRequest,
+    meta: RequestMeta
+  ): Promise<{ mfaEnabled: false; mfaVerified: false }> {
+    const prisma = this.requireDb();
+    const user = await prisma.user.findUnique({ where: { id: actor.userId } });
+    if (!user || !user.mfaEnabled || !user.mfaSecret) {
+      throw new BadRequestException({
+        code: 'MFA_NOT_ENABLED',
+        message: 'Multi-factor authentication is not currently enabled',
+      });
+    }
+    if (!user.passwordHash) {
+      throw new BadRequestException({
+        code: 'PASSWORD_NOT_SET',
+        message: 'A password is required to disable multi-factor authentication',
+      });
+    }
+    const passwordValid = await verifyPassword(user.passwordHash, dto.password);
+    if (!passwordValid) {
+      throw new UnauthorizedException({
+        code: 'INVALID_PASSWORD',
+        message: 'Current password is incorrect',
+      });
+    }
+    const env = loadApiEnv();
+    const encKey = env.MFA_ENCRYPTION_KEY ?? env.JWT_ACCESS_SECRET;
+    const plainSecret = decryptSecretAtRest(user.mfaSecret, encKey);
+    if (!verifyTotpCode(plainSecret, dto.code)) {
+      throw new UnauthorizedException({
+        code: 'INVALID_MFA_CODE',
+        message: 'Invalid multi-factor authentication code',
+      });
+    }
+
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: actor.userId },
+        data: {
+          mfaEnabled: false,
+          mfaSecret: null,
+          pendingMfaSecret: null,
+        },
+      }),
+      prisma.session.updateMany({
+        where: { userId: actor.userId, revokedAt: null },
+        data: { mfaVerified: false },
+      }),
+      prisma.auditLog.create({
+        data: {
+          actorUserId: actor.userId,
+          actorRole: actor.roles.join(','),
+          action: 'MFA_DISABLED',
+          targetType: 'User',
+          targetId: actor.userId,
+          reason: 'User disabled personal TOTP MFA after password + TOTP verification',
+          ipAddress: meta.ipAddress ?? null,
+        },
+      }),
+    ]);
+
+    return { mfaEnabled: false, mfaVerified: false };
   }
 
   private async signAccessToken(userId: string, sessionId: string): Promise<string> {

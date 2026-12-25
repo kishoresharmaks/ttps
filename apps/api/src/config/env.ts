@@ -15,6 +15,7 @@ const apiEnvSchema = z.object({
   JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
   MFA_ISSUER: z.string().trim().min(1).default('TTPS'),
+  MFA_ENCRYPTION_KEY: z.string().min(32).optional(),
   GOOGLE_CLIENT_ID: optionalTrimmed,
   APP_WEB_BASE_URL: z.string().trim().url().default('http://localhost:3000'),
   APP_PORTAL_BASE_URL: z.string().trim().url().default('http://localhost:3001'),

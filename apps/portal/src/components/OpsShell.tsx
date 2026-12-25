@@ -92,7 +92,7 @@ export function OpsShell({ mode, children }: OpsShellProps) {
             : null;
         const allowed =
           mode === 'admin'
-            ? ['/admin', '/admin/revenue', '/admin/finance', '/admin/qr']
+            ? ['/admin', '/admin/dashboard', '/admin/revenue', '/admin/finance', '/admin/qr']
             : ['/staff', '/staff/qr'];
         router.replace(resolveSafeRedirectPath(rawNext, allowed, baseHref));
       }
@@ -146,6 +146,11 @@ export function OpsShell({ mode, children }: OpsShellProps) {
               label: 'Daily Visits & Gate',
               defaultOpen: true,
               items: [
+                {
+                  href: '/admin/dashboard',
+                  label: 'Overview Dashboard',
+                  icon: <ChartBarIcon size={15} weight="duotone" />,
+                },
                 {
                   href: '/admin/bookings',
                   label: 'Bookings',

@@ -919,4 +919,87 @@ export class AdminOpsService {
       },
     };
   }
+
+  async getDashboardOverview() {
+    const prisma = this.requireDb();
+    const now = new Date();
+    const [
+      services,
+      totalUsers,
+      activeUsers,
+      activeSessions,
+      farmsByStatus,
+      districtsByState,
+      bookingsByStatus,
+      capturedPayments,
+      openTickets,
+      pendingRevisions,
+      pendingMedia,
+      pendingDddpRequests,
+      pendingRefunds,
+      pendingPayouts,
+    ] = await Promise.all([
+      this.readinessService.checkServices(),
+      prisma.user.count(),
+      prisma.user.count({ where: { status: 'ACTIVE' } }),
+      prisma.session.count({ where: { revokedAt: null, expiresAt: { gt: now }, user: { status: 'ACTIVE' } } }),
+      prisma.farm.groupBy({ by: ['status'], _count: { id: true } }),
+      prisma.district.groupBy({ by: ['state'], _count: { id: true } }),
+      prisma.booking.groupBy({ by: ['status'], _count: { id: true } }),
+      prisma.payment.aggregate({
+        where: { status: 'CAPTURED' },
+        _sum: { amountPaise: true },
+        _count: { id: true },
+      }),
+      prisma.governanceTicket.count({ where: { status: { in: ['OPEN', 'IN_REVIEW'] } } }),
+      prisma.farmRevision.count({ where: { status: 'PENDING' } }),
+      prisma.farmMedia.count({ where: { moderationStatus: 'PENDING' } }),
+      prisma.dDDPSupportRequest.count({ where: { status: 'PENDING' } }),
+      prisma.refund.count({ where: { status: { in: ['REQUESTED', 'APPROVED'] } } }),
+      prisma.payout.count({ where: { status: { in: ['PENDING', 'APPROVED', 'HELD'] } } }),
+    ]);
+
+    const farmCounts = Object.fromEntries(farmsByStatus.map((row) => [row.status, row._count.id]));
+    const districtCounts = Object.fromEntries(districtsByState.map((row) => [row.state, row._count.id]));
+    const bookingCounts = Object.fromEntries(bookingsByStatus.map((row) => [row.status, row._count.id]));
+
+    return {
+      status: services.database === 'up' && services.redis !== 'down' ? 'ok' : 'degraded',
+      timestamp: now.toISOString(),
+      services,
+      users: { total: totalUsers, active: activeUsers, activeSessions },
+      districts: {
+        live: districtCounts['LIVE'] ?? 0,
+        onboarding: districtCounts['ONBOARDING'] ?? 0,
+        closed: districtCounts['CLOSED'] ?? 0,
+      },
+      farms: {
+        total: farmsByStatus.reduce((acc, row) => acc + row._count.id, 0),
+        published: farmCounts['PUBLISHED'] ?? 0,
+        pendingReview: (farmCounts['SUBMITTED'] ?? 0) + (farmCounts['UNDER_REVIEW'] ?? 0),
+        pausedOrSuspended: (farmCounts['PAUSED'] ?? 0) + (farmCounts['SUSPENDED'] ?? 0),
+        byStatus: farmsByStatus.map((row) => ({ status: row.status, count: row._count.id })),
+      },
+      bookings: {
+        total: bookingsByStatus.reduce((acc, row) => acc + row._count.id, 0),
+        confirmed: bookingCounts['CONFIRMED'] ?? 0,
+        pendingPayment: bookingCounts['PENDING_PAYMENT'] ?? 0,
+        checkedIn: bookingCounts['CHECKED_IN'] ?? 0,
+        completed: bookingCounts['COMPLETED'] ?? 0,
+        cancelled: bookingCounts['CANCELLED'] ?? 0,
+      },
+      finance: {
+        capturedPaymentsCount: capturedPayments._count.id,
+        grossCollectedPaise: capturedPayments._sum.amountPaise ?? 0,
+        pendingRefunds,
+        pendingPayouts,
+      },
+      queues: {
+        pendingRevisions,
+        pendingMedia,
+        pendingDddpRequests,
+        openTickets,
+      },
+    };
+  }
 }

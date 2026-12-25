@@ -381,6 +381,16 @@ export class AdminOpsController {
     return this.adminOpsService.getSystemHealth();
   }
 
+  @RequireRoles('ADMIN')
+  @RequirePermissions('audit.read')
+  @Get('admin/dashboard/overview')
+  @ApiOperation({
+    summary: 'Unified admin dashboard KPI metrics across users, farms, districts, bookings, finance, and queues',
+  })
+  getDashboardOverview() {
+    return this.adminOpsService.getDashboardOverview();
+  }
+
   @RequireRoles('STAFF', 'ADMIN')
   @RequirePermissions('farm.review')
   @Get('ops/dddps')

@@ -33,6 +33,7 @@ import {
   ConsolePageHeader,
   ConsoleSection,
 } from '../../../components/KumoConsolePrimitives';
+import { AdminMfaSecurityCard } from '../../../components/AdminMfaSecurityCard';
 import { OpsActorProfile, OpsShell } from '../../../components/OpsShell';
 import { ApiErrorPayload, portalApiRequest } from '../../../lib/portal-api';
 import { getSettingsCapabilities } from '../../../lib/finance-permissions';
@@ -125,11 +126,13 @@ function AdminSettingsInner({
   accessToken,
   actor,
   authLoading,
+  onMfaChanged,
 }: {
   locale: SupportedLocale;
   accessToken: string | null;
   actor: OpsActorProfile | null;
   authLoading: boolean;
+  onMfaChanged: () => void;
 }) {
   const t = getTranslations(locale);
   const { canReadFinance, canManageCommercial, canManageRoles } = getSettingsCapabilities(
@@ -1162,6 +1165,12 @@ function AdminSettingsInner({
           )}
         </ConsoleSection>
       )}
+
+      <AdminMfaSecurityCard
+        accessToken={accessToken}
+        actor={actor}
+        onMfaChanged={onMfaChanged}
+      />
     </div>
   );
 }
@@ -1169,12 +1178,13 @@ function AdminSettingsInner({
 export default function AdminSettingsPage() {
   return (
     <OpsShell mode="admin">
-      {({ locale, accessToken, actor, authLoading }) => (
+      {({ locale, accessToken, actor, authLoading, refreshAuth }) => (
         <AdminSettingsInner
           locale={locale}
           accessToken={accessToken}
           actor={actor}
           authLoading={authLoading}
+          onMfaChanged={refreshAuth}
         />
       )}
     </OpsShell>

@@ -95,6 +95,18 @@ export const verifyPhoneOtpSchema = z.object({
   otp: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit verification code'),
 });
 
+export const deleteAccountSchema = z.object({
+  confirmText: z.literal('DELETE', {
+    message: 'Type DELETE to permanently delete your account',
+  }),
+  password: z.string().min(1).max(128).optional(),
+});
+
+export const disableMfaSchema = z.object({
+  password: z.string().min(1, 'Enter your current password').max(128),
+  code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit authenticator code'),
+});
+
 export type RegisterRequest = z.infer<typeof registerRequestSchema>;
 export type LoginRequest = z.infer<typeof loginRequestSchema>;
 export type GoogleLoginRequest = z.infer<typeof googleLoginRequestSchema>;
@@ -110,3 +122,5 @@ export type EmailVerificationRequest = z.infer<typeof emailVerificationRequestSc
 export type EmailVerificationConfirmRequest = z.infer<typeof emailVerificationConfirmSchema>;
 export type RequestPhoneOtpRequest = z.infer<typeof requestPhoneOtpSchema>;
 export type VerifyPhoneOtpRequest = z.infer<typeof verifyPhoneOtpSchema>;
+export type DeleteAccountRequest = z.infer<typeof deleteAccountSchema>;
+export type DisableMfaRequest = z.infer<typeof disableMfaSchema>;

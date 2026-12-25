@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Patch, Post, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Patch, Post, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import {
@@ -6,6 +6,10 @@ import {
   acceptInviteRequestSchema,
   ChangePasswordRequest,
   changePasswordSchema,
+  DeleteAccountRequest,
+  deleteAccountSchema,
+  DisableMfaRequest,
+  disableMfaSchema,
   EmailVerificationConfirmRequest,
   emailVerificationConfirmSchema,
   EmailVerificationRequest,
@@ -175,6 +179,22 @@ export class AuthController {
     return this.authService.updatePreferredLocale(user.userId, dto.locale);
   }
 
+  @Authenticated()
+  @ApiBearerAuth()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Delete('me')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Permanently delete and anonymize the authenticated user account (Play Store compliance)',
+  })
+  deleteOwnAccount(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(deleteAccountSchema)) dto: DeleteAccountRequest,
+    @Req() req: Request
+  ) {
+    return this.authService.deleteOwnAccount(user, dto, extractMeta(req));
+  }
+
   @Public()
   @Throttle({ default: { limit: 15, ttl: 60_000 } })
   @Post('email-verification/request')
@@ -231,5 +251,19 @@ export class AuthController {
     @Req() req: Request
   ) {
     return this.authService.enableMfa(user.userId, user.sessionId, dto.code, extractMeta(req));
+  }
+
+  @Authenticated()
+  @ApiBearerAuth()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('mfa/disable')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Disable TOTP MFA after verifying password and current TOTP code' })
+  disableMfa(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(disableMfaSchema)) dto: DisableMfaRequest,
+    @Req() req: Request
+  ) {
+    return this.authService.disableMfa(user, dto, extractMeta(req));
   }
 }
