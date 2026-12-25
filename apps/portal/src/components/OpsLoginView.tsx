@@ -175,6 +175,27 @@ function OpsLoginForm({
               >
                 Complete Setup &amp; Sign In
               </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={submitting}
+                className="w-full"
+                onClick={() => {
+                  onLoggedIn();
+                  const rawNext =
+                    typeof window !== 'undefined'
+                      ? new URLSearchParams(window.location.search).get('next')
+                      : null;
+                  const fallback = mode === 'admin' ? '/admin/dashboard' : '/staff';
+                  const allowed =
+                    mode === 'admin'
+                      ? ['/admin', '/admin/dashboard', '/admin/qr', '/staff/qr']
+                      : ['/staff', '/staff/qr', '/admin'];
+                  router.push(resolveSafeRedirectPath(rawNext, allowed, fallback));
+                }}
+              >
+                Skip for now &amp; Continue
+              </Button>
             </form>
           </LayerCard.Primary>
         </LayerCard>

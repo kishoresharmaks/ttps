@@ -75,7 +75,7 @@ export function OpsShell({ mode, children }: OpsShellProps) {
   );
 
   const requiresMfa = Boolean(
-    actor && actor.roles.some((r) => r === 'STAFF' || r === 'ADMIN'),
+    actor && actor.roles.some((r) => r === 'STAFF' || r === 'ADMIN') && actor.mfaEnabled,
   );
   const isAuthorized = Boolean(
     accessToken && actor && hasValidRole && (!requiresMfa || actor.mfaVerified),
@@ -415,7 +415,10 @@ export function OpsShell({ mode, children }: OpsShellProps) {
         locale,
         onLocaleChange: setLocale,
         accessToken,
-        actor,
+        actor:
+          actor && !actor.mfaEnabled
+            ? { ...actor, mfaVerified: true }
+            : actor,
         authLoading,
         refreshAuth,
       })}

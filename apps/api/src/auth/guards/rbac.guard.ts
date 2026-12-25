@@ -67,7 +67,7 @@ export class RbacGuard implements CanActivate {
       });
     }
 
-    if (requireMfa && !user.mfaVerified) {
+    if (requireMfa && user.mfaEnabled && !user.mfaVerified) {
       throw new ForbiddenException({
         code: 'MFA_REQUIRED',
         message: 'Multi-factor authentication verification is required',
