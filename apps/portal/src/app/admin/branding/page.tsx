@@ -118,7 +118,7 @@ function AdminBrandingInner({
       setForm(updated);
       setFeedback({
         kind: 'success',
-        text: 'Branding & SEO settings saved. Public web & portal metadata refresh within 60 seconds.',
+        text: 'Branding & SEO settings saved. Changes take effect immediately on page refresh.',
       });
     } catch (err) {
       setFeedback({

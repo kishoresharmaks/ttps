@@ -24,12 +24,14 @@ function resolveAssetUrl(apiUrl: string, url: string | null | undefined): string
   return `${apiUrl}${url.startsWith('/') ? '' : '/'}${url}`;
 }
 
+export const dynamic = 'force-dynamic';
+
 export async function generateMetadata(): Promise<Metadata> {
   const apiUrl = (process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:4000').replace(/\/+$/, '');
   let branding: SiteBrandingConfigDto = DEFAULT_SITE_BRANDING;
   try {
     const res = await fetch(`${apiUrl}/public/site-branding`, {
-      next: { revalidate: 60 },
+      cache: 'no-store',
     });
     if (res.ok) {
       branding = (await res.json()) as SiteBrandingConfigDto;
