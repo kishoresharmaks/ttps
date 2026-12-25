@@ -5,11 +5,13 @@ import { AdminGovernanceService } from './admin-governance.service';
 import { AdminOpsController, GovernanceTicketsController } from './admin-ops.controller';
 import { AdminOpsService } from './admin-ops.service';
 import { DddpOpsService } from './dddp-ops.service';
+import { SiteBrandingController } from './site-branding.controller';
+import { SiteBrandingService } from './site-branding.service';
 
 @Module({
   imports: [AuthModule, HealthModule],
-  controllers: [AdminOpsController, GovernanceTicketsController],
-  providers: [AdminOpsService, DddpOpsService, AdminGovernanceService],
-  exports: [AdminOpsService, DddpOpsService, AdminGovernanceService],
+  controllers: [AdminOpsController, GovernanceTicketsController, SiteBrandingController],
+  providers: [AdminOpsService, DddpOpsService, AdminGovernanceService, SiteBrandingService],
+  exports: [AdminOpsService, DddpOpsService, AdminGovernanceService, SiteBrandingService],
 })
 export class AdminOpsModule {}

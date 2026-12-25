@@ -139,6 +139,11 @@ enum GroupProgramStatus {
   CONVERTED
 }
 
+enum BookingType {
+  STANDARD
+  GROUP_QUOTED
+}
+
 enum CustomerTripStatus {
   PLANNING
   BOOKED
@@ -526,6 +531,7 @@ model Farm {
   partnerEarnings       PartnerEarning[]
   governanceTickets     GovernanceTicket[]
   groupProgramRequests  GroupProgramRequest[]
+  groupProgramSlots     GroupProgramSlot[]
   tripStops             CustomerTripStop[]
   commissionReceivables CommissionReceivable[]
 
@@ -944,9 +950,10 @@ model AvailabilitySlot {
   createdAt     DateTime   @default(now()) @map("created_at")
   updatedAt     DateTime   @updatedAt @map("updated_at")
 
-  farm       Farm       @relation(fields: [farmId], references: [id], onDelete: Cascade)
-  experience Experience @relation(fields: [experienceId], references: [id], onDelete: Cascade)
-  bookings   Booking[]
+  farm              Farm               @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  experience        Experience         @relation(fields: [experienceId], references: [id], onDelete: Cascade)
+  bookings          Booking[]
+  groupProgramSlots GroupProgramSlot[]
 
   @@index([farmId, slotDate, status])
   @@index([experienceId, slotDate])
@@ -976,6 +983,8 @@ model Booking {
   partialRefundNoticeHours Int           @default(6) @map("partial_refund_notice_hours")
   partialRefundBps         Int           @default(5000) @map("partial_refund_bps")
   status                   BookingStatus @default(PENDING_PAYMENT)
+  bookingType              BookingType   @default(STANDARD) @map("booking_type")
+  groupProgramRequestId    String?       @map("group_program_request_id") @db.Uuid
   expiresAt                DateTime?     @map("expires_at")
   guestNotes               String?       @map("guest_notes")
   confirmedAt              DateTime?     @map("confirmed_at")
@@ -1001,15 +1010,17 @@ model Booking {
   review               BookingReview?
   earnings             PartnerEarning[]
   commissionReceivable CommissionReceivable?
-  groupProgramRequest  GroupProgramRequest?  @relation("ConvertedGroupBooking")
-  tripStops            CustomerTripStop[]
-  loyaltyEntries       LoyaltyLedger[]
+  groupProgramRequest     GroupProgramRequest?  @relation("ConvertedGroupBooking")
+  originatingGroupRequest GroupProgramRequest?  @relation("GroupCheckoutBookings", fields: [groupProgramRequestId], references: [id], onDelete: SetNull)
+  tripStops               CustomerTripStop[]
+  loyaltyEntries          LoyaltyLedger[]
 
   @@index([customerUserId, createdAt])
   @@index([farmId, status])
   @@index([farmId, slotDate, status])
   @@index([slotId, status])
   @@index([status, expiresAt])
+  @@index([groupProgramRequestId, status])
   @@map("bookings")
 }
 
@@ -1225,18 +1236,40 @@ model GroupProgramRequest {
   requirements       String?
   status             GroupProgramStatus @default(REQUESTED)
   quotedTotalPaise   Int?               @map("quoted_total_paise")
+  quoteExpiresAt     DateTime?          @map("quote_expires_at")
   hostNotes          String?            @map("host_notes")
   convertedBookingId String?            @unique @map("converted_booking_id") @db.Uuid
   createdAt          DateTime           @default(now()) @map("created_at")
   updatedAt          DateTime           @updatedAt @map("updated_at")
 
-  customer         User     @relation("GroupRequestCustomer", fields: [customerUserId], references: [id], onDelete: Restrict)
-  farm             Farm     @relation(fields: [farmId], references: [id], onDelete: Restrict)
-  convertedBooking Booking? @relation("ConvertedGroupBooking", fields: [convertedBookingId], references: [id], onDelete: SetNull)
+  customer         User               @relation("GroupRequestCustomer", fields: [customerUserId], references: [id], onDelete: Restrict)
+  farm             Farm               @relation(fields: [farmId], references: [id], onDelete: Restrict)
+  convertedBooking Booking?           @relation("ConvertedGroupBooking", fields: [convertedBookingId], references: [id], onDelete: SetNull)
+  checkoutBookings Booking[]          @relation("GroupCheckoutBookings")
+  slots            GroupProgramSlot[]
 
   @@index([farmId, status, createdAt])
   @@index([customerUserId, createdAt])
   @@map("group_program_requests")
+}
+
+model GroupProgramSlot {
+  id                    String   @id @default(uuid()) @db.Uuid
+  groupProgramRequestId String   @map("group_program_request_id") @db.Uuid
+  slotId                String   @map("slot_id") @db.Uuid
+  farmId                String   @map("farm_id") @db.Uuid
+  slotDate              DateTime @map("slot_date") @db.Date
+  reservedSeats         Int      @default(0) @map("reserved_seats")
+  createdAt             DateTime @default(now()) @map("created_at")
+
+  groupProgramRequest GroupProgramRequest @relation(fields: [groupProgramRequestId], references: [id], onDelete: Cascade)
+  slot                AvailabilitySlot    @relation(fields: [slotId], references: [id], onDelete: Restrict)
+  farm                Farm                @relation(fields: [farmId], references: [id], onDelete: Restrict)
+
+  @@unique([groupProgramRequestId, slotId])
+  @@index([slotId])
+  @@index([farmId, slotDate])
+  @@map("group_program_slots")
 }
 
 model CustomerTrip {
@@ -1374,4 +1407,21 @@ model FranchiseComplianceRecord {
   partnerUser User @relation("FranchisePartnerCompliance", fields: [partnerUserId], references: [id], onDelete: Cascade)
 
   @@map("franchise_compliance_records")
+}
+
+model SiteBrandingConfig {
+  id               String   @id @default("default")
+  siteTitle        String   @map("site_title")
+  portalTitle      String   @map("portal_title")
+  metaDescription  String   @map("meta_description")
+  metaKeywords     String?  @map("meta_keywords")
+  logoUrl          String?  @map("logo_url")
+  faviconUrl       String?  @map("favicon_url")
+  ogImageUrl       String?  @map("og_image_url")
+  canonicalBaseUrl String?  @map("canonical_base_url")
+  updatedById      String?  @map("updated_by_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@map("site_branding_configs")
 }

@@ -85,4 +85,44 @@ export class MediaFilesController {
     );
     res.sendFile(fullPath);
   }
+
+  @Get('branding/:fileName')
+  @ApiOperation({ summary: 'Serve uploaded site branding assets (logo, favicon, OG image)' })
+  async serveBrandingAsset(
+    @Param('fileName') fileName: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    if (!SAFE_FILE_PATTERN.test(fileName)) {
+      throw new NotFoundException({ code: 'MEDIA_NOT_FOUND', message: 'Branding asset not found' });
+    }
+    const env = loadApiEnv();
+    const baseCandidates = Array.from(
+      new Set([
+        path.resolve(env.MEDIA_LOCAL_DIR),
+        path.resolve(process.cwd(), 'apps/api', env.MEDIA_LOCAL_DIR),
+        path.resolve(__dirname, '../../../', env.MEDIA_LOCAL_DIR),
+        path.resolve(__dirname, '../../', env.MEDIA_LOCAL_DIR),
+      ]),
+    );
+    const fullPath = baseCandidates
+      .map((baseDir) => ({
+        baseDir,
+        candidate: path.resolve(baseDir, 'branding', fileName),
+      }))
+      .find(
+        ({ baseDir, candidate }) =>
+          candidate.startsWith(`${baseDir}${path.sep}`) && existsSync(candidate),
+      )?.candidate;
+
+    if (!fullPath) {
+      throw new NotFoundException({ code: 'MEDIA_NOT_FOUND', message: 'Branding asset not found' });
+    }
+
+    const ext = fileName.split('.').pop() ?? 'png';
+    res.setHeader('Content-Type', MIME_BY_EXT[ext] ?? 'application/octet-stream');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.sendFile(fullPath);
+  }
 }

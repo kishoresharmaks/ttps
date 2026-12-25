@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { Noto_Sans, Noto_Sans_Tamil } from 'next/font/google';
 import type { ReactNode } from 'react';
-import { TTPS_PLATFORM } from '@ttps/shared';
+import { DEFAULT_SITE_BRANDING, SiteBrandingConfigDto } from '@ttps/shared';
 import './globals.css';
 
 const notoSans = Noto_Sans({
@@ -18,11 +18,46 @@ const notoTamil = Noto_Sans_Tamil({
   display: 'swap',
 });
 
-export const metadata: Metadata = {
-  title: `${TTPS_PLATFORM.shortName} — ${TTPS_PLATFORM.fullName}`,
-  description:
-    'Discover verified Tamil Nadu farms, book village experiences with live availability and QR passes, or connect directly with farmers.',
-};
+function resolveAssetUrl(apiUrl: string, url: string | null | undefined): string | undefined {
+  if (!url) return undefined;
+  if (/^https?:\/\//i.test(url)) return url;
+  return `${apiUrl}${url.startsWith('/') ? '' : '/'}${url}`;
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  const apiUrl = (process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:4000').replace(/\/+$/, '');
+  let branding: SiteBrandingConfigDto = DEFAULT_SITE_BRANDING;
+  try {
+    const res = await fetch(`${apiUrl}/public/site-branding`, {
+      next: { revalidate: 60 },
+    });
+    if (res.ok) {
+      branding = (await res.json()) as SiteBrandingConfigDto;
+    }
+  } catch {
+    // Graceful fallback to defaults during static build / API downtime
+  }
+
+  const favicon = resolveAssetUrl(apiUrl, branding.faviconUrl);
+  const ogImage = resolveAssetUrl(apiUrl, branding.ogImageUrl);
+
+  return {
+    title: branding.siteTitle,
+    description: branding.metaDescription,
+    ...(branding.metaKeywords
+      ? { keywords: branding.metaKeywords.split(',').map((k) => k.trim()).filter(Boolean) }
+      : {}),
+    ...(branding.canonicalBaseUrl
+      ? { metadataBase: new URL(branding.canonicalBaseUrl) }
+      : {}),
+    ...(favicon ? { icons: { icon: favicon, shortcut: favicon, apple: favicon } } : {}),
+    openGraph: {
+      title: branding.siteTitle,
+      description: branding.metaDescription,
+      ...(ogImage ? { images: [{ url: ogImage }] } : {}),
+    },
+  };
+}
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (

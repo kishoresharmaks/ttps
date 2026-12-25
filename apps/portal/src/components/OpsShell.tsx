@@ -268,6 +268,11 @@ export function OpsShell({ mode, children }: OpsShellProps) {
                               label: 'Settings & Rules',
                               icon: <SlidersHorizontalIcon size={15} weight="duotone" />,
                             },
+                            {
+                              href: '/admin/branding',
+                              label: 'Site Branding & SEO',
+                              icon: <TagIcon size={15} weight="duotone" />,
+                            },
                           ]
                         : []),
                     ],
