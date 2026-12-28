@@ -1,5 +1,5 @@
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppIcon, type AppIconName } from '../components/ui';
 import { colors } from '../theme';
@@ -17,11 +17,8 @@ export function FloatingPillTabBar({ state, descriptors, navigation }: BottomTab
   const bottomPadding = Math.max(insets.bottom, 8);
 
   return (
-    <View
-      className="border-t border-border bg-card px-2 pt-2"
-      style={{ paddingBottom: bottomPadding }}
-    >
-      <View className="flex-row items-center justify-between">
+    <View style={[styles.bar, { paddingBottom: bottomPadding }]}>
+      <View style={styles.row}>
         {state.routes.map((route, index) => {
           const isFocused = state.index === index;
           const options = descriptors[route.key]?.options;
@@ -56,23 +53,20 @@ export function FloatingPillTabBar({ state, descriptors, navigation }: BottomTab
               accessibilityLabel={options?.tabBarAccessibilityLabel ?? meta.label}
               onPress={onPress}
               onLongPress={onLongPress}
-              className={`flex-1 items-center justify-center rounded-2xl py-1.5 ${
-                isFocused ? 'bg-muted' : 'bg-transparent'
-              }`}
+              style={[styles.tabItem, isFocused ? styles.tabItemActive : undefined]}
             >
               <AppIcon
                 name={meta.icon}
                 size={21}
-                color={isFocused ? colors.deepHarvestGreen : colors.textPrimary}
+                color={isFocused ? colors.deepHarvestGreen : '#2C3730'}
                 strokeWidth={isFocused ? 2.3 : 1.9}
               />
               <Text
                 numberOfLines={1}
-                className={`mt-0.5 text-[11px] ${
-                  isFocused
-                    ? 'font-bold text-primary'
-                    : 'font-medium text-muted-foreground'
-                }`}
+                style={[
+                  styles.label,
+                  isFocused ? styles.labelActive : styles.labelInactive,
+                ]}
               >
                 {meta.label}
               </Text>
@@ -83,3 +77,42 @@ export function FloatingPillTabBar({ state, descriptors, navigation }: BottomTab
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  bar: {
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: '#E8E2D5',
+    paddingHorizontal: 8,
+    paddingTop: 6,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 2,
+  },
+  tabItem: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 16,
+    paddingVertical: 6,
+    backgroundColor: 'transparent',
+  },
+  tabItemActive: {
+    backgroundColor: '#E7EFE9',
+  },
+  label: {
+    marginTop: 2,
+    fontSize: 11,
+  },
+  labelActive: {
+    color: colors.deepHarvestGreen,
+    fontWeight: '700',
+  },
+  labelInactive: {
+    color: '#5C6760',
+    fontWeight: '500',
+  },
+});

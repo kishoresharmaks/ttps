@@ -7,32 +7,25 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
-  Image,
   ImageBackground,
   Linking,
   Modal,
   Pressable,
   RefreshControl,
   ScrollView,
+  StyleSheet,
+  Text,
   View,
 } from 'react-native';
 import { FarmImage } from '../components/FarmImage';
+import { DistrictPickerSheet, getCoverMediaUrl } from '../components/home';
 import {
-  DistrictPickerSheet,
-  getCoverMediaUrl,
-} from '../components/home';
-import {
-  FARM_EVENTS_TILES,
   HERO_BANNER_IMAGE,
   HOME_CATEGORY_PILLS,
-  LEARN_FARMING_TILES,
-  SPECIAL_FEATURES_TILES,
-  type CuratedTileItem,
   type HomeCategoryPill,
 } from '../components/home/home-curated-data';
 import {
   AppIcon,
-  AppText,
   EmptyState,
   ErrorState,
   LoadingView,
@@ -60,6 +53,13 @@ export interface DiscoverScreenProps {
   onOpenBookings: () => void;
   onOpenGroupsRewards?: () => void;
 }
+
+const BORDER_SUBTLE = '#E5DED0';
+const BG_ALABASTER = '#FAF9F6';
+const SURFACE_WHITE = '#FFFFFF';
+const GREEN_DEEP = colors.deepHarvestGreen; // #133822
+const TEXT_DARK = '#18241C';
+const TEXT_MUTED = '#68736B';
 
 function HeartToggleButton({
   liked,
@@ -92,13 +92,13 @@ function HeartToggleButton({
       hitSlop={6}
       accessibilityRole="button"
       accessibilityLabel={liked ? `Unsave ${farmName}` : `Save ${farmName}`}
-      className="h-8 w-8 items-center justify-center rounded-full border border-white/70 bg-black/35"
+      style={styles.heartBtn}
     >
       <Animated.View style={{ transform: [{ scale }] }}>
         <AppIcon
           name="heart"
           size={16}
-          color={liked ? colors.terracottaAccent : '#FFFFFF'}
+          color={liked ? '#E14E3D' : '#FFFFFF'}
           strokeWidth={liked ? 2.5 : 2.1}
         />
       </Animated.View>
@@ -124,21 +124,18 @@ function SectionHeading({
   onSeeAll: () => void;
 }) {
   return (
-    <View className="flex-row items-center justify-between gap-2 px-4">
-      <View className="flex-1 flex-row items-center gap-2.5">
-        <View
-          className="h-9 w-9 items-center justify-center rounded-xl"
-          style={{ backgroundColor: iconBg }}
-        >
-          <AppIcon name={icon} size={20} color={iconColor} strokeWidth={2.2} />
+    <View style={styles.sectionHeader}>
+      <View style={styles.sectionHeaderLeft}>
+        <View style={[styles.sectionIconTile, { backgroundColor: iconBg }]}>
+          <AppIcon name={icon} size={19} color={iconColor} strokeWidth={2.2} />
         </View>
-        <View className="flex-1">
-          <AppText variant="h3" color="textPrimary">
+        <View style={styles.flexOne}>
+          <Text style={styles.sectionTitle} numberOfLines={1}>
             {title}
-          </AppText>
-          <AppText variant="caption" color="textMuted" numberOfLines={1}>
+          </Text>
+          <Text style={styles.sectionSubtitle} numberOfLines={1}>
             {subtitle}
-          </AppText>
+          </Text>
         </View>
       </View>
 
@@ -146,56 +143,58 @@ function SectionHeading({
         onPress={onSeeAll}
         accessibilityRole="button"
         accessibilityLabel={`${seeAllLabel} ${title}`}
-        className="flex-row items-center gap-1 py-1 pl-2"
+        style={styles.seeAllBtn}
       >
-        <AppText variant="label" color="deepHarvestGreen">
-          {seeAllLabel}
-        </AppText>
-        <AppIcon name="arrow-right" size={14} color={colors.deepHarvestGreen} strokeWidth={2.4} />
+        <Text style={styles.seeAllText}>{seeAllLabel}</Text>
+        <AppIcon name="arrow-right" size={14} color={GREEN_DEEP} strokeWidth={2.4} />
       </Pressable>
     </View>
   );
 }
 
-function CuratedTileRow({
-  items,
+function EventCardRow({
+  events,
   locale,
-  onPressTile,
+  onPressEvent,
 }: {
-  items: CuratedTileItem[];
+  events: FarmEventDto[];
   locale: SupportedLocale;
-  onPressTile: (item: CuratedTileItem) => void;
+  onPressEvent: (ev: FarmEventDto) => void;
 }) {
   return (
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
-      contentContainerClassName="gap-2.5 px-4"
+      contentContainerStyle={styles.horizontalList}
     >
-      {items.map((item) => {
-        const label = locale === 'ta' ? item.labelTa : item.labelEn;
+      {events.map((ev) => {
+        const evTitle = pickBilingualText({ en: ev.titleEn, ta: ev.titleTa }, locale);
+        const imgUrl = ev.imageUrl ? resolveMobileMediaUrl(ev.imageUrl) : null;
         return (
           <Pressable
-            key={item.id}
-            onPress={() => onPressTile(item)}
+            key={ev.id}
+            onPress={() => onPressEvent(ev)}
             accessibilityRole="button"
-            accessibilityLabel={label.replace('\n', ' ')}
-            className="h-32 w-28 overflow-hidden rounded-2xl border border-border bg-card"
+            accessibilityLabel={evTitle}
+            style={styles.eventCard}
           >
-            <Image
-              source={item.image}
-              resizeMode="cover"
-              className="h-full w-full"
+            <FarmImage
+              url={imgUrl}
+              fallbackTitle={evTitle}
+              height={148}
+              borderRadius={0}
+              style={styles.fillCard}
             />
-            <View className="absolute inset-x-0 bottom-0 bg-black/55 px-2 pb-2 pt-3">
-              <AppText
-                variant="caption"
-                color="surface"
-                numberOfLines={2}
-                style={{ fontWeight: '700', lineHeight: 14, textAlign: 'center' }}
-              >
-                {label}
-              </AppText>
+            <View style={styles.eventDatePill}>
+              <Text style={styles.eventDateText}>{ev.eventDate.slice(5)}</Text>
+            </View>
+            <View style={styles.eventOverlay}>
+              <Text style={styles.eventTitle} numberOfLines={2}>
+                {evTitle}
+              </Text>
+              <Text style={styles.eventFarmName} numberOfLines={1}>
+                {ev.farmName}
+              </Text>
             </View>
           </Pressable>
         );
@@ -213,7 +212,7 @@ export function DiscoverScreen({
 }: DiscoverScreenProps) {
   const [districts, setDistricts] = useState<MobileDistrictItem[]>([]);
   const [farms, setFarms] = useState<MobileFarmCardItem[]>([]);
-  const [liveEvents, setLiveEvents] = useState<FarmEventDto[]>([]);
+  const [events, setEvents] = useState<FarmEventDto[]>([]);
   const [selectedEvent, setSelectedEvent] = useState<FarmEventDto | null>(null);
   const [selectedDistrictId, setSelectedDistrictId] = useState<string | null>(null);
   const [districtSheetOpen, setDistrictSheetOpen] = useState(false);
@@ -228,32 +227,48 @@ export function DiscoverScreen({
     [districts, selectedDistrictId],
   );
 
-  const loadData = useCallback(async (isRefresh = false) => {
-    if (isRefresh) setRefreshing(true);
-    else setLoading(true);
-    setErrorMsg(null);
-    try {
-      const [districtList, page, eventList] = await Promise.all([
-        fetchMobileDistricts(),
-        fetchMobileFarmsPage({
-          limit: 12,
-          ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
-        }),
-        fetchMobilePublicEvents({
-          limit: 12,
-          ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
-        }),
-      ]);
-      setDistricts(districtList);
-      setFarms(page.items);
-      setLiveEvents(eventList);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to load verified farms.');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [selectedDistrictId]);
+  const farmEvents = useMemo(
+    () => events.filter((e) => e.category !== 'WORKSHOP'),
+    [events],
+  );
+  const workshopEvents = useMemo(
+    () => events.filter((e) => e.category === 'WORKSHOP'),
+    [events],
+  );
+  const specialFeatureFarms = useMemo(
+    () => farms.filter((f) => f.groupVisitSuitable || f.hasFarmStay),
+    [farms],
+  );
+
+  const loadData = useCallback(
+    async (isRefresh = false) => {
+      if (isRefresh) setRefreshing(true);
+      else setLoading(true);
+      setErrorMsg(null);
+      try {
+        const [districtList, page, eventList] = await Promise.all([
+          fetchMobileDistricts(),
+          fetchMobileFarmsPage({
+            limit: 15,
+            ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
+          }),
+          fetchMobilePublicEvents({
+            limit: 40,
+            ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
+          }),
+        ]);
+        setDistricts(districtList);
+        setFarms(page.items);
+        setEvents(eventList);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Unable to load verified farms.');
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [selectedDistrictId],
+  );
 
   useEffect(() => {
     void loadData(false);
@@ -273,25 +288,18 @@ export function DiscoverScreen({
     }
   };
 
-  const handleTilePress = (tile: CuratedTileItem) => {
-    onOpenExplore({
-      ...tile.exploreParams,
-      ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
-    });
-  };
-
   const seeAllLabel = locale === 'ta' ? 'அனைத்தும்' : 'See All';
 
   return (
-    <View className="flex-1 bg-background">
+    <View style={styles.screen}>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerClassName="pb-6"
+        contentContainerStyle={styles.scrollContent}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={() => void loadData(true)}
-            tintColor={colors.deepHarvestGreen}
+            tintColor={GREEN_DEEP}
           />
         }
       >
@@ -299,102 +307,75 @@ export function DiscoverScreen({
         <ImageBackground
           source={HERO_BANNER_IMAGE}
           resizeMode="cover"
-          className="w-full"
-          style={{ height: 158 }}
+          style={styles.heroBanner}
         >
-          {/* Top Action Row */}
-          <View className="flex-row items-start justify-between px-3 pt-3">
+          <View style={styles.heroTopRow}>
             <Pressable
-              onPress={() => onOpenExplore(selectedDistrictId ? { districtId: selectedDistrictId } : undefined)}
+              onPress={() =>
+                onOpenExplore(selectedDistrictId ? { districtId: selectedDistrictId } : undefined)
+              }
               accessibilityRole="button"
               accessibilityLabel="Open menu"
-              className="h-9 w-9 items-center justify-center rounded-full bg-white/80"
+              style={styles.heroIconBtn}
             >
-              <AppIcon name="menu" size={20} color={colors.deepHarvestGreen} strokeWidth={2.4} />
+              <AppIcon name="menu" size={19} color={GREEN_DEEP} strokeWidth={2.4} />
             </Pressable>
 
-            {/* Centered Brand Mark & Bilingual Title */}
-            <View className="flex-1 items-center px-2 pt-0.5">
-              <View className="mb-0.5 rounded-full bg-white/75 p-1">
-                <AppIcon name="leaf" size={16} color={colors.success} strokeWidth={2.5} />
+            <View style={styles.heroBrandCenter}>
+              <View style={styles.heroLeafBadge}>
+                <AppIcon name="leaf" size={15} color="#2E7D32" strokeWidth={2.5} />
               </View>
-              <AppText
-                variant="caption"
-                color="deepHarvestGreen"
-                style={{ fontWeight: '800', fontSize: 13, lineHeight: 16, textAlign: 'center' }}
-              >
-                தாத்தா தோட்டம்
-              </AppText>
-              <AppText
-                variant="caption"
-                color="terracottaAccent"
-                style={{ fontWeight: '800', fontSize: 12, lineHeight: 15, textAlign: 'center' }}
-              >
-                பாட்டி சமையல்
-              </AppText>
-              <AppText
-                variant="caption"
-                color="textPrimary"
-                style={{ fontWeight: '600', fontSize: 9, lineHeight: 12, textAlign: 'center' }}
-              >
-                Thatha Thottam • Patti Samayal
-              </AppText>
+              <Text style={styles.heroTitleTa}>தாத்தா தோட்டம்</Text>
+              <Text style={styles.heroSubtitleTa}>பாட்டி சமையல்</Text>
+              <Text style={styles.heroSubtitleEn}>Thatha Thottam • Patti Samayal</Text>
             </View>
 
-            <View className="flex-row items-center gap-1.5">
+            <View style={styles.heroRightBtns}>
               <Pressable
                 onPress={onOpenBookings}
                 accessibilityRole="button"
                 accessibilityLabel="Bookings and notifications"
-                className="relative h-9 w-9 items-center justify-center rounded-full bg-white/80"
+                style={styles.heroIconBtn}
               >
-                <AppIcon name="bell" size={18} color={colors.deepHarvestGreen} strokeWidth={2.2} />
-                <View className="absolute right-2 top-2 h-2 w-2 rounded-full bg-destructive" />
+                <AppIcon name="bell" size={17} color={GREEN_DEEP} strokeWidth={2.2} />
+                <View style={styles.notifDot} />
               </Pressable>
               <Pressable
                 onPress={() => onChangeLocale(locale === 'en' ? 'ta' : 'en')}
                 accessibilityRole="button"
                 accessibilityLabel="Switch language"
-                className="h-9 w-9 items-center justify-center rounded-full bg-white/80"
+                style={styles.heroIconBtn}
               >
-                <AppText variant="caption" color="deepHarvestGreen" style={{ fontWeight: '800' }}>
-                  {locale === 'en' ? 'த' : 'EN'}
-                </AppText>
+                <Text style={styles.langToggleText}>{locale === 'en' ? 'த' : 'EN'}</Text>
               </Pressable>
             </View>
           </View>
         </ImageBackground>
 
-        {/* Overlapping Split Search Pill */}
-        <View className="z-10 -mt-7 px-3.5">
-          <View
-            className="flex-row items-center rounded-full border border-border bg-card px-2 py-2"
-            style={{
-              shadowColor: '#0E2A19',
-              shadowOpacity: 0.12,
-              shadowRadius: 12,
-              shadowOffset: { width: 0, height: 4 },
-              elevation: 5,
-            }}
-          >
+        {/* Solid Floating Split Search Pill */}
+        <View style={styles.searchPillWrap}>
+          <View style={styles.searchPill}>
             <Pressable
               onPress={() => setDistrictSheetOpen(true)}
               accessibilityRole="button"
               accessibilityLabel="Search by District"
-              className="flex-1 flex-row items-center gap-2 px-2.5 py-1"
+              style={styles.searchHalf}
             >
-              <AppIcon name="map-pin" size={18} color={colors.deepHarvestGreen} strokeWidth={2.2} />
-              <AppText variant="label" color="textPrimary" numberOfLines={1} style={{ flex: 1 }}>
+              <AppIcon name="map-pin" size={17} color={GREEN_DEEP} strokeWidth={2.2} />
+              <Text style={styles.searchText} numberOfLines={1}>
                 {selectedDistrict
-                  ? pickBilingualText({ en: selectedDistrict.nameEn, ta: selectedDistrict.nameTa }, locale)
+                  ? pickBilingualText(
+                      { en: selectedDistrict.nameEn, ta: selectedDistrict.nameTa },
+                      locale,
+                    )
                   : locale === 'ta'
                     ? 'மாவட்டம் தேர்வு'
                     : 'Search by District'}
-              </AppText>
-              <AppIcon name="chevron-down" size={14} color={colors.textMuted} strokeWidth={2.2} />
+              </Text>
+              <AppIcon name="chevron-down" size={14} color={TEXT_MUTED} strokeWidth={2.2} />
             </Pressable>
 
-            <View className="h-6 w-px bg-border" />
+            <View style={styles.searchDivider} />
 
             <Pressable
               onPress={() =>
@@ -402,22 +383,22 @@ export function DiscoverScreen({
               }
               accessibilityRole="button"
               accessibilityLabel="Search by Location"
-              className="flex-1 flex-row items-center gap-2 px-2.5 py-1"
+              style={styles.searchHalf}
             >
-              <AppIcon name="target" size={18} color={colors.deepHarvestGreen} strokeWidth={2.2} />
-              <AppText variant="label" color="textPrimary" numberOfLines={1} style={{ flex: 1 }}>
+              <AppIcon name="target" size={17} color={GREEN_DEEP} strokeWidth={2.2} />
+              <Text style={styles.searchText} numberOfLines={1}>
                 {locale === 'ta' ? 'இடம் தேடுக' : 'Search by Location'}
-              </AppText>
-              <AppIcon name="chevron-down" size={14} color={colors.textMuted} strokeWidth={2.2} />
+              </Text>
+              <AppIcon name="chevron-down" size={14} color={TEXT_MUTED} strokeWidth={2.2} />
             </Pressable>
           </View>
         </View>
 
-        {/* Horizontal Category Chips */}
+        {/* Solid Horizontal Category Chips */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerClassName="gap-2 px-3.5 pt-3.5 pb-1"
+          contentContainerStyle={styles.chipsRow}
         >
           {HOME_CATEGORY_PILLS.map((pill) => {
             const active = activePill === pill.id;
@@ -427,11 +408,7 @@ export function DiscoverScreen({
                 onPress={() => handlePillPress(pill)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
-                className={`flex-row items-center gap-1.5 rounded-full border px-3.5 py-2 ${
-                  active
-                    ? 'border-primary bg-primary'
-                    : 'border-border bg-card'
-                }`}
+                style={[styles.chip, active ? styles.chipActive : styles.chipInactive]}
               >
                 <AppIcon
                   name={pill.icon}
@@ -439,20 +416,16 @@ export function DiscoverScreen({
                   color={active ? '#FFFFFF' : pill.iconTint}
                   strokeWidth={2.2}
                 />
-                <AppText
-                  variant="caption"
-                  color={active ? 'surface' : 'textPrimary'}
-                  style={{ fontWeight: '700' }}
-                >
+                <Text style={[styles.chipLabel, active ? styles.chipLabelActive : styles.chipLabelInactive]}>
                   {locale === 'ta' ? pill.labelTa : pill.labelEn}
-                </AppText>
+                </Text>
               </Pressable>
             );
           })}
         </ScrollView>
 
-        {/* Verified / Top Farms Carousel */}
-        <View className="mt-5 gap-3">
+        {/* Verified Farms (100% live DB) */}
+        <View style={styles.sectionBlock}>
           <SectionHeading
             icon="star"
             iconBg="#FEF3C7"
@@ -470,15 +443,15 @@ export function DiscoverScreen({
           />
 
           {loading ? (
-            <View className="px-4 py-6">
+            <View style={styles.statePad}>
               <LoadingView message="Loading verified farms..." />
             </View>
           ) : errorMsg ? (
-            <View className="px-4">
+            <View style={styles.statePad}>
               <ErrorState message={errorMsg} onRetry={() => void loadData(false)} />
             </View>
           ) : farms.length === 0 ? (
-            <View className="px-4">
+            <View style={styles.statePad}>
               <EmptyState
                 title="No verified farms found"
                 description="Try another district or browse all live locations."
@@ -490,13 +463,16 @@ export function DiscoverScreen({
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
-              contentContainerClassName="gap-3 px-4"
+              contentContainerStyle={styles.horizontalList}
             >
               {farms.map((farm) => {
                 const farmName = pickBilingualText({ en: farm.name, ta: farm.nameTa }, locale);
                 const locationLabel =
                   farm.city?.trim() ||
-                  pickBilingualText({ en: farm.district.nameEn, ta: farm.district.nameTa }, locale);
+                  pickBilingualText(
+                    { en: farm.district.nameEn, ta: farm.district.nameTa },
+                    locale,
+                  );
                 const coverUrl = getCoverMediaUrl(farm);
                 const badgeText =
                   farm.approvedCapacity && farm.approvedCapacity > 0
@@ -517,18 +493,17 @@ export function DiscoverScreen({
                     }}
                     accessibilityRole="button"
                     accessibilityLabel={`${farmName}, ${locationLabel}`}
-                    className="h-52 w-40 overflow-hidden rounded-2xl border border-border bg-card"
+                    style={styles.farmCard}
                   >
                     <FarmImage
                       url={coverUrl}
                       fallbackTitle={farmName}
-                      height={208}
+                      height={212}
                       borderRadius={0}
-                      style={{ width: '100%', height: '100%' }}
+                      style={styles.fillCard}
                     />
 
-                    {/* Top-right heart button */}
-                    <View className="absolute right-2.5 top-2.5">
+                    <View style={styles.heartWrap}>
                       <HeartToggleButton
                         liked={Boolean(likedIds[farm.id])}
                         farmName={farmName}
@@ -536,36 +511,21 @@ export function DiscoverScreen({
                       />
                     </View>
 
-                    {/* Bottom overlay with real Verified pill + name + location */}
-                    <View className="absolute inset-x-0 bottom-0 bg-black/55 px-2.5 pb-2.5 pt-3">
-                      <View className="mb-1.5 self-start flex-row items-center gap-1 rounded-full bg-card px-2 py-0.5">
-                        <AppIcon name="shield-check" size={11} color={colors.success} strokeWidth={2.5} />
-                        <AppText
-                          variant="caption"
-                          color="textPrimary"
-                          style={{ fontSize: 10, fontWeight: '700' }}
-                        >
+                    <View style={styles.farmOverlay}>
+                      <View style={styles.verifiedPill}>
+                        <AppIcon name="shield-check" size={11} color="#1D6B42" strokeWidth={2.6} />
+                        <Text style={styles.verifiedPillText} numberOfLines={1}>
                           {badgeText}
-                        </AppText>
+                        </Text>
                       </View>
-                      <AppText
-                        variant="label"
-                        color="surface"
-                        numberOfLines={1}
-                        style={{ fontWeight: '700' }}
-                      >
+                      <Text style={styles.farmCardTitle} numberOfLines={1}>
                         {farmName}
-                      </AppText>
-                      <View className="mt-0.5 flex-row items-center gap-1">
+                      </Text>
+                      <View style={styles.farmLocRow}>
                         <AppIcon name="map-pin" size={11} color="#FFFFFF" strokeWidth={2.2} />
-                        <AppText
-                          variant="caption"
-                          color="surface"
-                          numberOfLines={1}
-                          style={{ fontSize: 11, opacity: 0.92 }}
-                        >
+                        <Text style={styles.farmLocText} numberOfLines={1}>
                           {locationLabel}
-                        </AppText>
+                        </Text>
                       </View>
                     </View>
                   </Pressable>
@@ -575,8 +535,8 @@ export function DiscoverScreen({
           )}
         </View>
 
-        {/* Farm Events */}
-        <View className="mt-6 gap-3">
+        {/* Farm Events (100% live DB) */}
+        <View style={styles.sectionBlock}>
           <SectionHeading
             icon="calendar"
             iconBg="#FEE4E2"
@@ -585,7 +545,7 @@ export function DiscoverScreen({
             subtitle={
               locale === 'ta'
                 ? 'நமது பண்ணைகளில் தனித்துவமான அனுபவங்கள்'
-                : 'Unique experiences at our farms'
+                : 'Live festivals, feasts & rural games'
             }
             seeAllLabel={seeAllLabel}
             onSeeAll={() =>
@@ -595,68 +555,21 @@ export function DiscoverScreen({
               })
             }
           />
-          {liveEvents.length > 0 ? (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerClassName="gap-2.5 px-4"
-            >
-              {liveEvents.map((ev) => {
-                const evTitle = pickBilingualText({ en: ev.titleEn, ta: ev.titleTa }, locale);
-                const imgUrl = ev.imageUrl ? resolveMobileMediaUrl(ev.imageUrl) : null;
-                return (
-                  <Pressable
-                    key={ev.id}
-                    onPress={() => setSelectedEvent(ev)}
-                    accessibilityRole="button"
-                    accessibilityLabel={evTitle}
-                    className="h-36 w-36 overflow-hidden rounded-2xl border border-border bg-card"
-                  >
-                    <FarmImage
-                      url={imgUrl}
-                      fallbackTitle={evTitle}
-                      height={144}
-                      borderRadius={0}
-                      style={{ width: '100%', height: '100%' }}
-                    />
-                    <View className="absolute left-2 top-2 rounded-full bg-card px-2 py-0.5">
-                      <AppText variant="caption" color="deepHarvestGreen" style={{ fontSize: 9, fontWeight: '700' }}>
-                        {ev.eventDate}
-                      </AppText>
-                    </View>
-                    <View className="absolute inset-x-0 bottom-0 bg-black/60 px-2 pb-2 pt-2.5">
-                      <AppText
-                        variant="caption"
-                        color="surface"
-                        numberOfLines={2}
-                        style={{ fontWeight: '700', lineHeight: 14 }}
-                      >
-                        {evTitle}
-                      </AppText>
-                      <AppText
-                        variant="caption"
-                        color="surface"
-                        numberOfLines={1}
-                        style={{ fontSize: 10, opacity: 0.85 }}
-                      >
-                        {ev.farmName}
-                      </AppText>
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          ) : (
-            <CuratedTileRow
-              items={FARM_EVENTS_TILES}
+          {farmEvents.length > 0 ? (
+            <EventCardRow
+              events={farmEvents}
               locale={locale}
-              onPressTile={handleTilePress}
+              onPressEvent={setSelectedEvent}
             />
+          ) : (
+            <Text style={styles.emptyInlineText}>
+              No upcoming events in this district yet.
+            </Text>
           )}
         </View>
 
-        {/* Learn Farming */}
-        <View className="mt-6 gap-3">
+        {/* Learn Farming (100% live DB WORKSHOP events) */}
+        <View style={styles.sectionBlock}>
           <SectionHeading
             icon="leaf"
             iconBg="#E7EFE9"
@@ -665,7 +578,7 @@ export function DiscoverScreen({
             subtitle={
               locale === 'ta'
                 ? 'இயற்கை விவசாயம் கற்று, பயிற்சி பெறுங்கள்'
-                : 'Learn, practice and experience farming'
+                : 'Live hands-on workshops & farm training'
             }
             seeAllLabel={seeAllLabel}
             onSeeAll={() =>
@@ -675,39 +588,79 @@ export function DiscoverScreen({
               })
             }
           />
-          <CuratedTileRow
-            items={LEARN_FARMING_TILES}
-            locale={locale}
-            onPressTile={handleTilePress}
-          />
+          {workshopEvents.length > 0 ? (
+            <EventCardRow
+              events={workshopEvents}
+              locale={locale}
+              onPressEvent={setSelectedEvent}
+            />
+          ) : (
+            <Text style={styles.emptyInlineText}>
+              No upcoming workshops in this district yet.
+            </Text>
+          )}
         </View>
 
-        {/* Our Special Features */}
-        <View className="mt-6 gap-3">
-          <SectionHeading
-            icon="layers"
-            iconBg="#EDE9FE"
-            iconColor="#6D28D9"
-            title={locale === 'ta' ? 'சிறப்பு அம்சங்கள்' : 'Our Special Features'}
-            subtitle={
-              locale === 'ta'
-                ? 'விழாக்கள், பணி, கற்றல் மற்றும் குடும்ப சந்திப்புகள்'
-                : 'Host, celebrate, work, learn and bring people together'
-            }
-            seeAllLabel={seeAllLabel}
-            onSeeAll={() =>
-              onOpenExplore({
-                groupVisitSuitable: true,
-                ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
-              })
-            }
-          />
-          <CuratedTileRow
-            items={SPECIAL_FEATURES_TILES}
-            locale={locale}
-            onPressTile={handleTilePress}
-          />
-        </View>
+        {/* Our Special Features (100% live DB group/stay farms) */}
+        {specialFeatureFarms.length > 0 ? (
+          <View style={styles.sectionBlock}>
+            <SectionHeading
+              icon="layers"
+              iconBg="#EDE9FE"
+              iconColor="#6D28D9"
+              title={locale === 'ta' ? 'சிறப்பு அம்சங்கள்' : 'Farm Stays & Group Visits'}
+              subtitle={
+                locale === 'ta'
+                  ? 'குடும்பம், நண்பர்கள் மற்றும் நிறுவன சந்திப்புகள்'
+                  : 'Verified stays, dining & group hosts'
+              }
+              seeAllLabel={seeAllLabel}
+              onSeeAll={() =>
+                onOpenExplore({
+                  hasFarmStay: true,
+                  ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
+                })
+              }
+            />
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.horizontalList}
+            >
+              {specialFeatureFarms.slice(0, 8).map((farm) => {
+                const farmName = pickBilingualText({ en: farm.name, ta: farm.nameTa }, locale);
+                const coverUrl = getCoverMediaUrl(farm);
+                const tag = farm.hasFarmStay ? 'Farm Stay' : 'Group Host';
+                return (
+                  <Pressable
+                    key={`feat-${farm.id}`}
+                    onPress={() => onOpenFarm(farm.slug)}
+                    style={styles.eventCard}
+                  >
+                    <FarmImage
+                      url={coverUrl}
+                      fallbackTitle={farmName}
+                      height={148}
+                      borderRadius={0}
+                      style={styles.fillCard}
+                    />
+                    <View style={styles.eventDatePill}>
+                      <Text style={styles.eventDateText}>{tag}</Text>
+                    </View>
+                    <View style={styles.eventOverlay}>
+                      <Text style={styles.eventTitle} numberOfLines={2}>
+                        {farmName}
+                      </Text>
+                      <Text style={styles.eventFarmName} numberOfLines={1}>
+                        {farm.city || farm.district.nameEn}
+                      </Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        ) : null}
       </ScrollView>
 
       <DistrictPickerSheet
@@ -722,131 +675,138 @@ export function DiscoverScreen({
         onClose={() => setDistrictSheetOpen(false)}
       />
 
+      {/* Event Details Modal */}
       <Modal
         visible={Boolean(selectedEvent)}
         transparent
         animationType="slide"
         onRequestClose={() => setSelectedEvent(null)}
       >
-        <View className="flex-1 justify-end bg-black/50">
+        <View style={styles.modalBackdrop}>
           {selectedEvent ? (
-            <View className="max-h-[85%] overflow-hidden rounded-t-3xl bg-card">
+            <View style={styles.modalSheet}>
               <ScrollView>
-                <FarmImage
-                  url={selectedEvent.imageUrl ? resolveMobileMediaUrl(selectedEvent.imageUrl) : null}
-                  fallbackTitle={selectedEvent.titleEn}
-                  height={210}
-                  borderRadius={0}
-                />
-                <Pressable
-                  onPress={() => setSelectedEvent(null)}
-                  accessibilityRole="button"
-                  accessibilityLabel="Close event details"
-                  className="absolute right-3 top-3 h-9 w-9 items-center justify-center rounded-full bg-black/55"
-                >
-                  <AppIcon name="x" size={18} color="#FFFFFF" strokeWidth={2.4} />
-                </Pressable>
+                <View>
+                  <FarmImage
+                    url={
+                      selectedEvent.imageUrl ? resolveMobileMediaUrl(selectedEvent.imageUrl) : null
+                    }
+                    fallbackTitle={selectedEvent.titleEn}
+                    height={220}
+                    borderRadius={0}
+                  />
+                  <Pressable
+                    onPress={() => setSelectedEvent(null)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Close event details"
+                    style={styles.modalCloseBtn}
+                  >
+                    <AppIcon name="x" size={18} color="#FFFFFF" strokeWidth={2.4} />
+                  </Pressable>
+                </View>
 
-                <View className="gap-3 p-4 pb-8">
-                  <View className="flex-row flex-wrap items-center gap-2">
-                    <View className="rounded-full bg-muted px-2.5 py-1">
-                      <AppText variant="caption" color="deepHarvestGreen" style={{ fontWeight: '700' }}>
-                        {pickBilingualText(FARM_EVENT_CATEGORY_LABELS[selectedEvent.category], locale)}
-                      </AppText>
+                <View style={styles.modalBody}>
+                  <View style={styles.modalMetaRow}>
+                    <View style={styles.modalCatPill}>
+                      <Text style={styles.modalCatText}>
+                        {pickBilingualText(
+                          FARM_EVENT_CATEGORY_LABELS[selectedEvent.category],
+                          locale,
+                        )}
+                      </Text>
                     </View>
-                    <AppText variant="caption" color="textMuted">
+                    <Text style={styles.modalDateText}>
                       {selectedEvent.eventDate}
                       {selectedEvent.endDate ? ` – ${selectedEvent.endDate}` : ''}
                       {selectedEvent.startTime ? ` · ${selectedEvent.startTime}` : ''}
-                    </AppText>
+                    </Text>
                   </View>
 
-                  <AppText variant="h2" color="textPrimary">
-                    {pickBilingualText({ en: selectedEvent.titleEn, ta: selectedEvent.titleTa }, locale)}
-                  </AppText>
+                  <Text style={styles.modalTitle}>
+                    {pickBilingualText(
+                      { en: selectedEvent.titleEn, ta: selectedEvent.titleTa },
+                      locale,
+                    )}
+                  </Text>
 
-                  <AppText variant="caption" color="deepHarvestGreen" style={{ fontWeight: '600' }}>
-                    {pickBilingualText({ en: selectedEvent.farmName, ta: selectedEvent.farmNameTa }, locale)}
+                  <Text style={styles.modalFarmSub}>
+                    {pickBilingualText(
+                      { en: selectedEvent.farmName, ta: selectedEvent.farmNameTa },
+                      locale,
+                    )}
                     {' · '}
-                    {pickBilingualText({ en: selectedEvent.districtNameEn, ta: selectedEvent.districtNameTa }, locale)}
-                  </AppText>
+                    {pickBilingualText(
+                      { en: selectedEvent.districtNameEn, ta: selectedEvent.districtNameTa },
+                      locale,
+                    )}
+                  </Text>
 
-                  <AppText variant="body" color="textSecondary">
+                  <Text style={styles.modalDesc}>
                     {pickBilingualText(
                       { en: selectedEvent.descriptionEn, ta: selectedEvent.descriptionTa },
                       locale,
                     )}
-                  </AppText>
+                  </Text>
 
                   {selectedEvent.entryFeePaise !== null || selectedEvent.maxCapacity !== null ? (
-                    <View className="flex-row flex-wrap gap-3 rounded-xl border border-border bg-background p-3">
+                    <View style={styles.modalInfoBox}>
                       {selectedEvent.entryFeePaise !== null ? (
-                        <View>
-                          <AppText variant="caption" color="textMuted">
-                            Entry Fee
-                          </AppText>
-                          <AppText variant="label" color="textPrimary">
+                        <View style={styles.flexOne}>
+                          <Text style={styles.modalInfoLabel}>Entry Fee</Text>
+                          <Text style={styles.modalInfoVal}>
                             {selectedEvent.entryFeePaise === 0
                               ? 'Free Entry'
                               : `₹${Math.round(selectedEvent.entryFeePaise / 100)} / person`}
-                          </AppText>
+                          </Text>
                         </View>
                       ) : null}
                       {selectedEvent.maxCapacity !== null ? (
-                        <View>
-                          <AppText variant="caption" color="textMuted">
-                            Capacity
-                          </AppText>
-                          <AppText variant="label" color="textPrimary">
+                        <View style={styles.flexOne}>
+                          <Text style={styles.modalInfoLabel}>Capacity</Text>
+                          <Text style={styles.modalInfoVal}>
                             Up to {selectedEvent.maxCapacity} guests
-                          </AppText>
+                          </Text>
                         </View>
                       ) : null}
                     </View>
                   ) : null}
 
                   {selectedEvent.highlights ? (
-                    <View className="rounded-xl bg-muted/60 p-3">
-                      <AppText variant="caption" color="deepHarvestGreen" style={{ fontWeight: '700' }}>
-                        Highlights
-                      </AppText>
-                      <AppText variant="caption" color="textPrimary">
-                        {selectedEvent.highlights}
-                      </AppText>
+                    <View style={styles.modalHighlightsBox}>
+                      <Text style={styles.modalHighlightsTitle}>Highlights</Text>
+                      <Text style={styles.modalHighlightsText}>{selectedEvent.highlights}</Text>
                     </View>
                   ) : null}
 
-                  <View className="mt-1 flex-row flex-wrap gap-2">
+                  <View style={styles.modalBtnRow}>
                     <Pressable
                       onPress={() => {
                         const slug = selectedEvent.farmSlug;
                         setSelectedEvent(null);
                         onOpenFarm(slug);
                       }}
-                      className="flex-1 items-center justify-center rounded-xl bg-primary px-4 py-3"
+                      style={styles.modalPrimaryBtn}
                     >
-                      <AppText variant="label" color="surface" style={{ fontWeight: '700' }}>
-                        View Farm
-                      </AppText>
+                      <Text style={styles.modalPrimaryBtnText}>View Farm</Text>
                     </Pressable>
                     {selectedEvent.contactPhone ? (
                       <Pressable
-                        onPress={() => void Linking.openURL(buildPhoneCallUrl(selectedEvent.contactPhone!))}
-                        className="items-center justify-center rounded-xl border border-border bg-background px-4 py-3"
+                        onPress={() =>
+                          void Linking.openURL(buildPhoneCallUrl(selectedEvent.contactPhone!))
+                        }
+                        style={styles.modalSecondaryBtn}
                       >
-                        <AppText variant="label" color="deepHarvestGreen">
-                          Call
-                        </AppText>
+                        <Text style={styles.modalSecondaryBtnText}>Call</Text>
                       </Pressable>
                     ) : null}
                     {selectedEvent.contactWhatsapp ? (
                       <Pressable
-                        onPress={() => void Linking.openURL(buildWhatsAppUrl(selectedEvent.contactWhatsapp!))}
-                        className="items-center justify-center rounded-xl border border-border bg-background px-4 py-3"
+                        onPress={() =>
+                          void Linking.openURL(buildWhatsAppUrl(selectedEvent.contactWhatsapp!))
+                        }
+                        style={styles.modalSecondaryBtn}
                       >
-                        <AppText variant="label" color="deepHarvestGreen">
-                          WhatsApp
-                        </AppText>
+                        <Text style={styles.modalSecondaryBtnText}>WhatsApp</Text>
                       </Pressable>
                     ) : null}
                   </View>
@@ -859,3 +819,295 @@ export function DiscoverScreen({
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: BG_ALABASTER },
+  scrollContent: { paddingBottom: 24 },
+  flexOne: { flex: 1 },
+  fillCard: { width: '100%', height: '100%' },
+
+  heroBanner: { width: '100%', height: 170 },
+  heroTopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingTop: 12,
+  },
+  heroIconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255,255,255,0.92)',
+    borderWidth: 1,
+    borderColor: '#E5DED0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroRightBtns: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  notifDot: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#D92D20',
+  },
+  langToggleText: { color: GREEN_DEEP, fontSize: 12, fontWeight: '800' },
+  heroBrandCenter: { flex: 1, alignItems: 'center', paddingHorizontal: 8 },
+  heroLeafBadge: {
+    backgroundColor: 'rgba(255,255,255,0.9)',
+    borderRadius: 999,
+    padding: 4,
+    marginBottom: 2,
+  },
+  heroTitleTa: {
+    color: GREEN_DEEP,
+    fontSize: 14,
+    fontWeight: '800',
+    lineHeight: 18,
+    textAlign: 'center',
+  },
+  heroSubtitleTa: {
+    color: '#B54708',
+    fontSize: 12,
+    fontWeight: '800',
+    lineHeight: 16,
+    textAlign: 'center',
+  },
+  heroSubtitleEn: {
+    color: TEXT_DARK,
+    fontSize: 10,
+    fontWeight: '600',
+    lineHeight: 13,
+    textAlign: 'center',
+  },
+
+  searchPillWrap: {
+    marginTop: -26,
+    paddingHorizontal: 14,
+    zIndex: 10,
+  },
+  searchPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: SURFACE_WHITE,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: BORDER_SUBTLE,
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+    shadowColor: '#0E2A19',
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 6,
+  },
+  searchHalf: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  searchText: { flex: 1, color: TEXT_DARK, fontSize: 13, fontWeight: '600' },
+  searchDivider: { width: 1, height: 24, backgroundColor: BORDER_SUBTLE },
+
+  chipsRow: { paddingHorizontal: 14, paddingTop: 14, paddingBottom: 4, gap: 8 },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  chipActive: { backgroundColor: GREEN_DEEP, borderColor: GREEN_DEEP },
+  chipInactive: { backgroundColor: SURFACE_WHITE, borderColor: BORDER_SUBTLE },
+  chipLabel: { fontSize: 12, fontWeight: '700' },
+  chipLabelActive: { color: '#FFFFFF' },
+  chipLabelInactive: { color: TEXT_DARK },
+
+  sectionBlock: { marginTop: 22, gap: 12 },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    gap: 8,
+  },
+  sectionHeaderLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  sectionIconTile: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sectionTitle: { color: TEXT_DARK, fontSize: 17, fontWeight: '800' },
+  sectionSubtitle: { color: TEXT_MUTED, fontSize: 12, marginTop: 1 },
+  seeAllBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4 },
+  seeAllText: { color: GREEN_DEEP, fontSize: 13, fontWeight: '700' },
+
+  statePad: { paddingHorizontal: 14, paddingVertical: 12 },
+  horizontalList: { paddingHorizontal: 14, gap: 12 },
+  emptyInlineText: { paddingHorizontal: 14, color: TEXT_MUTED, fontSize: 13 },
+
+  farmCard: {
+    width: 168,
+    height: 212,
+    borderRadius: 18,
+    overflow: 'hidden',
+    backgroundColor: SURFACE_WHITE,
+    borderWidth: 1,
+    borderColor: BORDER_SUBTLE,
+  },
+  heartWrap: { position: 'absolute', top: 10, right: 10 },
+  heartBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.75)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  farmOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(12, 24, 16, 0.72)',
+    paddingHorizontal: 10,
+    paddingTop: 10,
+    paddingBottom: 10,
+  },
+  verifiedPill: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: SURFACE_WHITE,
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    marginBottom: 6,
+  },
+  verifiedPillText: { color: TEXT_DARK, fontSize: 10, fontWeight: '700' },
+  farmCardTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  farmLocRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 2 },
+  farmLocText: { color: 'rgba(255,255,255,0.92)', fontSize: 11, fontWeight: '500', flex: 1 },
+
+  eventCard: {
+    width: 138,
+    height: 148,
+    borderRadius: 16,
+    overflow: 'hidden',
+    backgroundColor: SURFACE_WHITE,
+    borderWidth: 1,
+    borderColor: BORDER_SUBTLE,
+  },
+  eventDatePill: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    backgroundColor: SURFACE_WHITE,
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  eventDateText: { color: GREEN_DEEP, fontSize: 10, fontWeight: '700' },
+  eventOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(12, 24, 16, 0.72)',
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+  },
+  eventTitle: { color: '#FFFFFF', fontSize: 12, fontWeight: '700', lineHeight: 15 },
+  eventFarmName: { color: 'rgba(255,255,255,0.85)', fontSize: 10, marginTop: 2 },
+
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.52)',
+    justifyContent: 'flex-end',
+  },
+  modalSheet: {
+    maxHeight: '86%',
+    backgroundColor: SURFACE_WHITE,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    overflow: 'hidden',
+  },
+  modalCloseBtn: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalBody: { padding: 16, paddingBottom: 28, gap: 10 },
+  modalMetaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  modalCatPill: {
+    backgroundColor: '#E7EFE9',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  modalCatText: { color: GREEN_DEEP, fontSize: 11, fontWeight: '700' },
+  modalDateText: { color: TEXT_MUTED, fontSize: 12, fontWeight: '500' },
+  modalTitle: { color: TEXT_DARK, fontSize: 20, fontWeight: '800' },
+  modalFarmSub: { color: GREEN_DEEP, fontSize: 13, fontWeight: '600' },
+  modalDesc: { color: '#3E4841', fontSize: 14, lineHeight: 20 },
+  modalInfoBox: {
+    flexDirection: 'row',
+    gap: 12,
+    backgroundColor: BG_ALABASTER,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: BORDER_SUBTLE,
+    padding: 12,
+  },
+  modalInfoLabel: { color: TEXT_MUTED, fontSize: 11 },
+  modalInfoVal: { color: TEXT_DARK, fontSize: 14, fontWeight: '700', marginTop: 2 },
+  modalHighlightsBox: {
+    backgroundColor: '#E7EFE9',
+    borderRadius: 12,
+    padding: 12,
+    gap: 3,
+  },
+  modalHighlightsTitle: { color: GREEN_DEEP, fontSize: 12, fontWeight: '700' },
+  modalHighlightsText: { color: TEXT_DARK, fontSize: 13 },
+  modalBtnRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 },
+  modalPrimaryBtn: {
+    flex: 1,
+    backgroundColor: GREEN_DEEP,
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalPrimaryBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  modalSecondaryBtn: {
+    backgroundColor: BG_ALABASTER,
+    borderWidth: 1,
+    borderColor: BORDER_SUBTLE,
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalSecondaryBtnText: { color: GREEN_DEEP, fontSize: 14, fontWeight: '700' },
+});
