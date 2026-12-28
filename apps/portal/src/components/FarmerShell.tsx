@@ -33,6 +33,7 @@ import { ConsoleLoading, PortalAccessDenied } from './KumoConsolePrimitives';
 const ALLOWED_FARMER_REDIRECTS = [
   '/farmer/finance/revenue',
   '/farmer',
+  '/farmer/events',
   '/farmer/analytics',
   '/farmer/bookings',
   '/farmer/slots',
@@ -155,6 +156,16 @@ export function FarmerShell({ children }: FarmerShellProps) {
                 href: '/farmer/slots',
                 label: 'Packages & Slots',
                 icon: <ClockIcon size={15} weight="duotone" />,
+              },
+              {
+                href: '/farmer/events',
+                label: 'Farm Events',
+                icon: <SparkleIcon size={15} weight="duotone" />,
+              },
+              {
+                href: '/farmer/groups',
+                label: 'Group Requests',
+                icon: <UsersThreeIcon size={15} weight="duotone" />,
               },
               {
                 href: '/farmer/qr',

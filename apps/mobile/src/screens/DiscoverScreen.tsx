@@ -1,9 +1,16 @@
-import { SupportedLocale, pickBilingualText } from '@ttps/shared';
+import {
+  FARM_EVENT_CATEGORY_LABELS,
+  FarmEventDto,
+  SupportedLocale,
+  pickBilingualText,
+} from '@ttps/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Image,
   ImageBackground,
+  Linking,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -34,8 +41,12 @@ import {
 import {
   MobileDistrictItem,
   MobileFarmCardItem,
+  buildPhoneCallUrl,
+  buildWhatsAppUrl,
   fetchMobileDistricts,
   fetchMobileFarmsPage,
+  fetchMobilePublicEvents,
+  resolveMobileMediaUrl,
   trackMobileEvent,
 } from '../mobile-api';
 import { colors } from '../theme';
@@ -202,6 +213,8 @@ export function DiscoverScreen({
 }: DiscoverScreenProps) {
   const [districts, setDistricts] = useState<MobileDistrictItem[]>([]);
   const [farms, setFarms] = useState<MobileFarmCardItem[]>([]);
+  const [liveEvents, setLiveEvents] = useState<FarmEventDto[]>([]);
+  const [selectedEvent, setSelectedEvent] = useState<FarmEventDto | null>(null);
   const [selectedDistrictId, setSelectedDistrictId] = useState<string | null>(null);
   const [districtSheetOpen, setDistrictSheetOpen] = useState(false);
   const [activePill, setActivePill] = useState<HomeCategoryPill['id']>('all');
@@ -220,15 +233,20 @@ export function DiscoverScreen({
     else setLoading(true);
     setErrorMsg(null);
     try {
-      const [districtList, page] = await Promise.all([
+      const [districtList, page, eventList] = await Promise.all([
         fetchMobileDistricts(),
         fetchMobileFarmsPage({
+          limit: 12,
+          ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
+        }),
+        fetchMobilePublicEvents({
           limit: 12,
           ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
         }),
       ]);
       setDistricts(districtList);
       setFarms(page.items);
+      setLiveEvents(eventList);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to load verified farms.');
     } finally {
@@ -577,11 +595,64 @@ export function DiscoverScreen({
               })
             }
           />
-          <CuratedTileRow
-            items={FARM_EVENTS_TILES}
-            locale={locale}
-            onPressTile={handleTilePress}
-          />
+          {liveEvents.length > 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerClassName="gap-2.5 px-4"
+            >
+              {liveEvents.map((ev) => {
+                const evTitle = pickBilingualText({ en: ev.titleEn, ta: ev.titleTa }, locale);
+                const imgUrl = ev.imageUrl ? resolveMobileMediaUrl(ev.imageUrl) : null;
+                return (
+                  <Pressable
+                    key={ev.id}
+                    onPress={() => setSelectedEvent(ev)}
+                    accessibilityRole="button"
+                    accessibilityLabel={evTitle}
+                    className="h-36 w-36 overflow-hidden rounded-2xl border border-border bg-card"
+                  >
+                    <FarmImage
+                      url={imgUrl}
+                      fallbackTitle={evTitle}
+                      height={144}
+                      borderRadius={0}
+                      style={{ width: '100%', height: '100%' }}
+                    />
+                    <View className="absolute left-2 top-2 rounded-full bg-card px-2 py-0.5">
+                      <AppText variant="caption" color="deepHarvestGreen" style={{ fontSize: 9, fontWeight: '700' }}>
+                        {ev.eventDate}
+                      </AppText>
+                    </View>
+                    <View className="absolute inset-x-0 bottom-0 bg-black/60 px-2 pb-2 pt-2.5">
+                      <AppText
+                        variant="caption"
+                        color="surface"
+                        numberOfLines={2}
+                        style={{ fontWeight: '700', lineHeight: 14 }}
+                      >
+                        {evTitle}
+                      </AppText>
+                      <AppText
+                        variant="caption"
+                        color="surface"
+                        numberOfLines={1}
+                        style={{ fontSize: 10, opacity: 0.85 }}
+                      >
+                        {ev.farmName}
+                      </AppText>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : (
+            <CuratedTileRow
+              items={FARM_EVENTS_TILES}
+              locale={locale}
+              onPressTile={handleTilePress}
+            />
+          )}
         </View>
 
         {/* Learn Farming */}
@@ -650,6 +721,141 @@ export function DiscoverScreen({
         }}
         onClose={() => setDistrictSheetOpen(false)}
       />
+
+      <Modal
+        visible={Boolean(selectedEvent)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setSelectedEvent(null)}
+      >
+        <View className="flex-1 justify-end bg-black/50">
+          {selectedEvent ? (
+            <View className="max-h-[85%] overflow-hidden rounded-t-3xl bg-card">
+              <ScrollView>
+                <FarmImage
+                  url={selectedEvent.imageUrl ? resolveMobileMediaUrl(selectedEvent.imageUrl) : null}
+                  fallbackTitle={selectedEvent.titleEn}
+                  height={210}
+                  borderRadius={0}
+                />
+                <Pressable
+                  onPress={() => setSelectedEvent(null)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close event details"
+                  className="absolute right-3 top-3 h-9 w-9 items-center justify-center rounded-full bg-black/55"
+                >
+                  <AppIcon name="x" size={18} color="#FFFFFF" strokeWidth={2.4} />
+                </Pressable>
+
+                <View className="gap-3 p-4 pb-8">
+                  <View className="flex-row flex-wrap items-center gap-2">
+                    <View className="rounded-full bg-muted px-2.5 py-1">
+                      <AppText variant="caption" color="deepHarvestGreen" style={{ fontWeight: '700' }}>
+                        {pickBilingualText(FARM_EVENT_CATEGORY_LABELS[selectedEvent.category], locale)}
+                      </AppText>
+                    </View>
+                    <AppText variant="caption" color="textMuted">
+                      {selectedEvent.eventDate}
+                      {selectedEvent.endDate ? ` – ${selectedEvent.endDate}` : ''}
+                      {selectedEvent.startTime ? ` · ${selectedEvent.startTime}` : ''}
+                    </AppText>
+                  </View>
+
+                  <AppText variant="h2" color="textPrimary">
+                    {pickBilingualText({ en: selectedEvent.titleEn, ta: selectedEvent.titleTa }, locale)}
+                  </AppText>
+
+                  <AppText variant="caption" color="deepHarvestGreen" style={{ fontWeight: '600' }}>
+                    {pickBilingualText({ en: selectedEvent.farmName, ta: selectedEvent.farmNameTa }, locale)}
+                    {' · '}
+                    {pickBilingualText({ en: selectedEvent.districtNameEn, ta: selectedEvent.districtNameTa }, locale)}
+                  </AppText>
+
+                  <AppText variant="body" color="textSecondary">
+                    {pickBilingualText(
+                      { en: selectedEvent.descriptionEn, ta: selectedEvent.descriptionTa },
+                      locale,
+                    )}
+                  </AppText>
+
+                  {selectedEvent.entryFeePaise !== null || selectedEvent.maxCapacity !== null ? (
+                    <View className="flex-row flex-wrap gap-3 rounded-xl border border-border bg-background p-3">
+                      {selectedEvent.entryFeePaise !== null ? (
+                        <View>
+                          <AppText variant="caption" color="textMuted">
+                            Entry Fee
+                          </AppText>
+                          <AppText variant="label" color="textPrimary">
+                            {selectedEvent.entryFeePaise === 0
+                              ? 'Free Entry'
+                              : `₹${Math.round(selectedEvent.entryFeePaise / 100)} / person`}
+                          </AppText>
+                        </View>
+                      ) : null}
+                      {selectedEvent.maxCapacity !== null ? (
+                        <View>
+                          <AppText variant="caption" color="textMuted">
+                            Capacity
+                          </AppText>
+                          <AppText variant="label" color="textPrimary">
+                            Up to {selectedEvent.maxCapacity} guests
+                          </AppText>
+                        </View>
+                      ) : null}
+                    </View>
+                  ) : null}
+
+                  {selectedEvent.highlights ? (
+                    <View className="rounded-xl bg-muted/60 p-3">
+                      <AppText variant="caption" color="deepHarvestGreen" style={{ fontWeight: '700' }}>
+                        Highlights
+                      </AppText>
+                      <AppText variant="caption" color="textPrimary">
+                        {selectedEvent.highlights}
+                      </AppText>
+                    </View>
+                  ) : null}
+
+                  <View className="mt-1 flex-row flex-wrap gap-2">
+                    <Pressable
+                      onPress={() => {
+                        const slug = selectedEvent.farmSlug;
+                        setSelectedEvent(null);
+                        onOpenFarm(slug);
+                      }}
+                      className="flex-1 items-center justify-center rounded-xl bg-primary px-4 py-3"
+                    >
+                      <AppText variant="label" color="surface" style={{ fontWeight: '700' }}>
+                        View Farm
+                      </AppText>
+                    </Pressable>
+                    {selectedEvent.contactPhone ? (
+                      <Pressable
+                        onPress={() => void Linking.openURL(buildPhoneCallUrl(selectedEvent.contactPhone!))}
+                        className="items-center justify-center rounded-xl border border-border bg-background px-4 py-3"
+                      >
+                        <AppText variant="label" color="deepHarvestGreen">
+                          Call
+                        </AppText>
+                      </Pressable>
+                    ) : null}
+                    {selectedEvent.contactWhatsapp ? (
+                      <Pressable
+                        onPress={() => void Linking.openURL(buildWhatsAppUrl(selectedEvent.contactWhatsapp!))}
+                        className="items-center justify-center rounded-xl border border-border bg-background px-4 py-3"
+                      >
+                        <AppText variant="label" color="deepHarvestGreen">
+                          WhatsApp
+                        </AppText>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                </View>
+              </ScrollView>
+            </View>
+          ) : null}
+        </View>
+      </Modal>
     </View>
   );
 }

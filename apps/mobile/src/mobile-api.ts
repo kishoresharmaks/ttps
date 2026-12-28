@@ -1,4 +1,4 @@
-import { PublicAnalyticsEventType, RoleCode, SupportedLocale } from '@ttps/shared';
+import { FarmEventDto, PublicAnalyticsEventType, RoleCode, SupportedLocale } from '@ttps/shared';
 import {
   MobileSessionTokens,
   clearMobileTokens,
@@ -175,6 +175,21 @@ export function buildPhoneCallUrl(phone: string): string {
 export function buildWhatsAppUrl(whatsapp: string): string {
   const digits = whatsapp.replace(/[^0-9]/g, '');
   return `https://wa.me/${digits}`;
+}
+
+export async function fetchMobilePublicEvents(params?: {
+  districtId?: string;
+  limit?: number;
+}): Promise<FarmEventDto[]> {
+  const sp = new URLSearchParams();
+  if (params?.districtId) sp.set('districtId', params.districtId);
+  if (params?.limit) sp.set('limit', String(params.limit));
+  const qs = sp.toString();
+  const res = await fetch(`${getMobileApiBaseUrl()}/public/events${qs ? `?${qs}` : ''}`);
+  if (!res.ok) {
+    return [];
+  }
+  return (await res.json()) as FarmEventDto[];
 }
 
 export async function fetchMobileDistricts(): Promise<MobileDistrictItem[]> {

@@ -2,6 +2,7 @@ export * from './admin-ops';
 export * from './auth';
 export * from './dddp';
 export * from './districts';
+export * from './farm-events';
 export * from './farm-lifecycle';
 export * from './farmer';
 export * from './farms';

@@ -525,6 +525,7 @@ model Farm {
   dddpFieldNotes        DDDPFieldNote[]
   analyticsEvents       AnalyticsEvent[]
   experiences           Experience[]
+  events                FarmEvent[]
   availabilitySlots     AvailabilitySlot[]
   bookings              Booking[]
   bookingReviews        BookingReview[]
@@ -1424,4 +1425,47 @@ model SiteBrandingConfig {
   updatedAt        DateTime @updatedAt @map("updated_at")
 
   @@map("site_branding_configs")
+}
+
+enum FarmEventCategory {
+  FESTIVAL
+  WORKSHOP
+  HERITAGE_GAME
+  FOOD_FEAST
+  SEASONAL
+  OTHER
+}
+
+enum FarmEventStatus {
+  DRAFT
+  PUBLISHED
+  CANCELLED
+}
+
+model FarmEvent {
+  id            String            @id @default(uuid()) @db.Uuid
+  farmId        String            @map("farm_id") @db.Uuid
+  titleEn       String            @map("title_en")
+  titleTa       String?           @map("title_ta")
+  descriptionEn String            @map("description_en")
+  descriptionTa String?           @map("description_ta")
+  category      FarmEventCategory @default(FESTIVAL)
+  eventDate     DateTime          @map("event_date") @db.Date
+  endDate       DateTime?         @map("end_date") @db.Date
+  startTime     String?           @map("start_time")
+  endTime       String?           @map("end_time")
+  entryFeePaise Int?              @map("entry_fee_paise")
+  maxCapacity   Int?              @map("max_capacity")
+  highlights    String?
+  imageUrl      String?           @map("image_url")
+  showContact   Boolean           @default(true) @map("show_contact")
+  status        FarmEventStatus   @default(DRAFT)
+  createdAt     DateTime          @default(now()) @map("created_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
+
+  farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@index([status, eventDate])
+  @@index([farmId, status])
+  @@map("farm_events")
 }
