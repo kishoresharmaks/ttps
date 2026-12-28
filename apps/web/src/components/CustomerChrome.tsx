@@ -190,6 +190,16 @@ export function CustomerHeader({
         </div>
 
         <div className="relative flex shrink-0 items-center gap-2.5">
+          <a
+            href={`${portalUrl}/farmer/register`}
+            className="group hidden h-9 items-center gap-2 whitespace-nowrap rounded-full border border-[#244B35]/20 bg-[#FAF6EE] pl-1.5 pr-3.5 text-xs font-bold text-[#244B35] shadow-xs transition-all duration-200 hover:border-[#244B35] hover:bg-[#244B35] hover:text-[#FAF6EE] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244B35] sm:inline-flex"
+          >
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#244B35] text-[#D7A85B] transition-colors duration-200 group-hover:bg-[#D7A85B] group-hover:text-[#18291F]">
+              <Sprout className="h-3.5 w-3.5" strokeWidth={2.2} />
+            </span>
+            <span>{locale === 'ta' ? 'விவசாயி பதிவு' : 'Farmer Register'}</span>
+          </a>
+
           <LanguageSwitcher currentLocale={locale} variant="light" />
 
           <button

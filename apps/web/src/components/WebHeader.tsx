@@ -262,8 +262,16 @@ export function WebHeader({ locale, variant = 'solid', onOpenAbout }: WebHeaderP
           </a>
         </nav>
 
-        {/* Right: Language + Live Customer Auth Actions */}
+        {/* Right: Language + Farmer Register + Live Customer Auth Actions */}
         <div className="flex shrink-0 items-center gap-2">
+          <a
+            href={`${portalUrl}/farmer/register`}
+            className="group hidden h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#D7A85B]/55 bg-[#D7A85B]/14 px-3.5 text-xs font-semibold text-[#F6E4BE] backdrop-blur-xs transition-all duration-200 hover:border-[#D7A85B] hover:bg-[#D7A85B] hover:text-[#18291F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D7A85B] xl:inline-flex"
+          >
+            <Sprout className="h-3.5 w-3.5 shrink-0 text-[#D7A85B] transition-transform duration-200 group-hover:scale-110 group-hover:text-[#18291F]" />
+            <span>{locale === 'ta' ? 'விவசாயி பதிவு' : 'Farmer Register'}</span>
+          </a>
+
           <LanguageSwitcher currentLocale={locale} variant="darkGlass" />
 
           {customerUser ? (
@@ -437,6 +445,22 @@ export function WebHeader({ locale, variant = 'solid', onOpenAbout }: WebHeaderP
                   </Link>
                 </div>
               )}
+
+              <a
+                href={`${portalUrl}/farmer/register`}
+                onClick={() => setMenuOpen(false)}
+                className="mt-3 flex items-center justify-between rounded-2xl border border-[#D7A85B]/45 bg-[#D7A85B]/15 px-4 py-3 text-xs font-semibold text-[#F6E4BE] transition hover:bg-[#D7A85B] hover:text-[#18291F]"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Sprout className="h-4 w-4 text-[#D7A85B]" />
+                  <span>
+                    {locale === 'ta'
+                      ? 'விவசாயியா? உங்கள் பண்ணையைப் பதிவு செய்க'
+                      : 'Are you a Farmer? Register your farm'}
+                  </span>
+                </span>
+                <span aria-hidden="true">→</span>
+              </a>
             </div>
           </nav>
         </div>
