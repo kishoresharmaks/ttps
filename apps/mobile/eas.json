@@ -31,7 +31,6 @@
         "buildType": "apk"
       },
       "env": {
-        "NODE_ENV": "production",
         "EXPO_PUBLIC_API_URL": "https://thatha-prod.thathathotam.com",
         "EXPO_PUBLIC_WEB_URL": "https://thathathotam.com"
       }
@@ -42,7 +41,6 @@
         "buildType": "app-bundle"
       },
       "env": {
-        "NODE_ENV": "production",
         "EXPO_PUBLIC_API_URL": "https://thatha-prod.thathathotam.com",
         "EXPO_PUBLIC_WEB_URL": "https://thathathotam.com"
       }
