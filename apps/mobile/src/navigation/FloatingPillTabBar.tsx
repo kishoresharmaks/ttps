@@ -1,5 +1,6 @@
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useRef } from 'react';
+import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppIcon, type AppIconName } from '../components/ui';
 import { colors } from '../theme';
@@ -11,6 +12,77 @@ const TAB_META: Record<string, { label: string; icon: AppIconName }> = {
   GroupsRewards: { label: 'Groups', icon: 'users' },
   Profile: { label: 'Profile', icon: 'user' },
 };
+
+function TabBarItem({
+  label,
+  icon,
+  isFocused,
+  accessibilityLabel,
+  onPress,
+  onLongPress,
+}: {
+  label: string;
+  icon: AppIconName;
+  isFocused: boolean;
+  accessibilityLabel: string;
+  onPress: () => void;
+  onLongPress: () => void;
+}) {
+  const scale = useRef(new Animated.Value(1)).current;
+
+  const handlePressIn = () => {
+    Animated.spring(scale, {
+      toValue: 0.93,
+      speed: 40,
+      bounciness: 0,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const handlePressOut = () => {
+    Animated.spring(scale, {
+      toValue: 1,
+      damping: 22,
+      stiffness: 320,
+      mass: 0.8,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  return (
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityState={isFocused ? { selected: true } : {}}
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
+      style={styles.tabPressWrap}
+    >
+      <Animated.View
+        style={[
+          styles.tabItem,
+          isFocused ? styles.tabItemActive : undefined,
+          { transform: [{ scale }] },
+        ]}
+      >
+        <AppIcon
+          name={icon}
+          size={21}
+          color={isFocused ? colors.deepHarvestGreen : '#2C3730'}
+          strokeWidth={isFocused ? 2.3 : 1.9}
+        />
+        <Text
+          numberOfLines={1}
+          style={[styles.label, isFocused ? styles.labelActive : styles.labelInactive]}
+        >
+          {label}
+        </Text>
+      </Animated.View>
+    </Pressable>
+  );
+}
 
 export function FloatingPillTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
@@ -46,31 +118,15 @@ export function FloatingPillTabBar({ state, descriptors, navigation }: BottomTab
           };
 
           return (
-            <Pressable
+            <TabBarItem
               key={route.key}
-              accessibilityRole="tab"
-              accessibilityState={isFocused ? { selected: true } : {}}
+              label={meta.label}
+              icon={meta.icon}
+              isFocused={isFocused}
               accessibilityLabel={options?.tabBarAccessibilityLabel ?? meta.label}
               onPress={onPress}
               onLongPress={onLongPress}
-              style={[styles.tabItem, isFocused ? styles.tabItemActive : undefined]}
-            >
-              <AppIcon
-                name={meta.icon}
-                size={21}
-                color={isFocused ? colors.deepHarvestGreen : '#2C3730'}
-                strokeWidth={isFocused ? 2.3 : 1.9}
-              />
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.label,
-                  isFocused ? styles.labelActive : styles.labelInactive,
-                ]}
-              >
-                {meta.label}
-              </Text>
-            </Pressable>
+            />
           );
         })}
       </View>
@@ -80,11 +136,22 @@ export function FloatingPillTabBar({ state, descriptors, navigation }: BottomTab
 
 const styles = StyleSheet.create({
   bar: {
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderTopColor: '#E8E2D5',
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(37, 52, 43, 0.14)',
     paddingHorizontal: 8,
     paddingTop: 6,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#1E2B22',
+        shadowOffset: { width: 0, height: -6 },
+        shadowOpacity: 0.08,
+        shadowRadius: 16,
+      },
+      android: {
+        elevation: 12,
+      },
+    }),
   },
   row: {
     flexDirection: 'row',
@@ -92,8 +159,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 2,
   },
-  tabItem: {
+  tabPressWrap: {
     flex: 1,
+  },
+  tabItem: {
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 16,
@@ -106,13 +175,14 @@ const styles = StyleSheet.create({
   label: {
     marginTop: 2,
     fontSize: 11,
+    letterSpacing: 0.1,
   },
   labelActive: {
     color: colors.deepHarvestGreen,
     fontWeight: '700',
   },
   labelInactive: {
-    color: '#5C6760',
+    color: '#4E5952',
     fontWeight: '500',
   },
 });

@@ -219,7 +219,7 @@ export function FarmDetailShowcase({
       : null;
 
   return (
-      <div className="min-h-screen bg-[#ffffff] text-[#222222] pb-16 md:pb-0">
+      <div className="min-h-screen bg-[#ffffff] text-[#222222] pb-24 md:pb-0">
         <CustomerHeader locale={locale} contextTitle={displayName} />
 
         {/* ================================================================
@@ -360,7 +360,7 @@ export function FarmDetailShowcase({
         ================================================================ */}
         <nav
           aria-label="Sections"
-          className="sticky top-[58px] z-30 border-b border-[#ececec] bg-white/95 backdrop-blur-md"
+          className="glass-chrome sticky top-[58px] z-30"
         >
           <div className="mx-auto flex max-w-[1040px] items-center justify-between gap-4 px-4 sm:px-6">
             <div className="flex items-center gap-4 overflow-x-auto text-xs font-semibold sm:gap-6 sm:text-sm [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">

@@ -162,12 +162,12 @@ export function CustomerHeader({
   const avatarInitial = displayFirstName.slice(0, 1).toUpperCase();
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[#ece3d0] bg-white/95 backdrop-blur-md">
+    <header className="glass-chrome sticky top-0 z-40">
       <div className="mx-auto flex h-[58px] max-w-7xl items-center justify-between gap-4 px-5 sm:px-8">
         <div className="flex min-w-0 items-center gap-4">
           <Link
             href={`/${locale}`}
-            className="group flex shrink-0 items-center gap-2.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#244B35]"
+            className="group flex shrink-0 items-center gap-2.5 transition-[transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#244B35]"
           >
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#244B35] text-[#D7A85B] shadow-xs transition-transform duration-200 group-hover:scale-105">
               <Sprout className="h-5 w-5" strokeWidth={2} />
@@ -192,9 +192,9 @@ export function CustomerHeader({
         <div className="relative flex shrink-0 items-center gap-2.5">
           <a
             href={`${portalUrl}/farmer/register`}
-            className="group hidden h-9 items-center gap-2 whitespace-nowrap rounded-full border border-[#244B35]/20 bg-[#FAF6EE] pl-1.5 pr-3.5 text-xs font-bold text-[#244B35] shadow-xs transition-all duration-200 hover:border-[#244B35] hover:bg-[#244B35] hover:text-[#FAF6EE] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244B35] sm:inline-flex"
+            className="group hidden h-9 items-center gap-2 whitespace-nowrap rounded-full border border-[#244B35]/20 bg-[#FAF6EE]/95 pl-1.5 pr-3.5 text-xs font-bold text-[#244B35] shadow-xs transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] hover:border-[#244B35] hover:bg-[#244B35] hover:text-[#FAF6EE] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244B35] sm:inline-flex"
           >
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#244B35] text-[#D7A85B] transition-colors duration-200 group-hover:bg-[#D7A85B] group-hover:text-[#18291F]">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#244B35] text-[#D7A85B] transition-colors duration-150 group-hover:bg-[#D7A85B] group-hover:text-[#18291F]">
               <Sprout className="h-3.5 w-3.5" strokeWidth={2.2} />
             </span>
             <span>{locale === 'ta' ? 'விவசாயி பதிவு' : 'Farmer Register'}</span>
@@ -207,7 +207,7 @@ export function CustomerHeader({
             onClick={() => setMenuOpen((prev) => !prev)}
             aria-expanded={menuOpen}
             aria-label="Open customer account menu"
-            className="inline-flex h-10 items-center gap-2.5 rounded-full border border-[#dfd8c8] bg-white px-3 text-xs font-semibold text-[#222222] shadow-xs transition hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244B35]"
+            className="inline-flex h-10 items-center gap-2.5 rounded-full border border-[#dfd8c8] bg-white/95 px-3 text-xs font-semibold text-[#222222] shadow-xs transition-[box-shadow,border-color,transform] duration-150 ease-[var(--ease-out)] hover:border-[#244B35]/40 hover:shadow-md active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244B35]"
           >
             <Menu className="h-4 w-4 text-[#444444]" />
             {customerUser ? (
@@ -545,40 +545,43 @@ export function CustomerMobileBottomBar({ locale }: { locale: SupportedLocale })
   return (
     <nav
       aria-label="Mobile bottom navigation"
-      className="fixed inset-x-0 bottom-0 z-40 grid h-[58px] grid-cols-4 border-t border-[#ece3d0] bg-white/95 backdrop-blur-md md:hidden"
+      className="glass-chrome-bottom fixed inset-x-0 bottom-0 z-40 grid min-h-[60px] grid-cols-4 md:hidden"
     >
       <Link
         href={`/${locale}`}
-        className={`flex flex-col items-center justify-center gap-0.5 text-[11px] ${
-          isHome ? 'font-semibold text-[#244B35]' : 'font-medium text-[#555555]'
+        aria-current={isHome ? 'page' : undefined}
+        className={`flex min-h-[58px] flex-col items-center justify-center gap-0.5 text-[11px] tracking-[0.01em] transition-[color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.94] ${
+          isHome ? 'font-bold text-[#1f422f]' : 'font-medium text-[#4a524c]'
         }`}
       >
-        <Home className="h-4 w-4" />
+        <Home className="h-4 w-4" strokeWidth={isHome ? 2.3 : 1.9} />
         <span>{t.web.landing.navHome}</span>
       </Link>
       <Link
         href={`/${locale}/farms`}
-        className={`flex flex-col items-center justify-center gap-0.5 text-[11px] ${
-          isFarms ? 'font-semibold text-[#244B35]' : 'font-medium text-[#555555]'
+        aria-current={isFarms ? 'page' : undefined}
+        className={`flex min-h-[58px] flex-col items-center justify-center gap-0.5 text-[11px] tracking-[0.01em] transition-[color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.94] ${
+          isFarms ? 'font-bold text-[#1f422f]' : 'font-medium text-[#4a524c]'
         }`}
       >
-        <Sprout className="h-4 w-4" />
+        <Sprout className="h-4 w-4" strokeWidth={isFarms ? 2.3 : 1.9} />
         <span>{t.web.discoverCta.split(' ')[0]}</span>
       </Link>
       <Link
         href={`/${locale}/bookings`}
-        className={`flex flex-col items-center justify-center gap-0.5 text-[11px] ${
-          isBookings ? 'font-semibold text-[#244B35]' : 'font-medium text-[#555555]'
+        aria-current={isBookings ? 'page' : undefined}
+        className={`flex min-h-[58px] flex-col items-center justify-center gap-0.5 text-[11px] tracking-[0.01em] transition-[color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.94] ${
+          isBookings ? 'font-bold text-[#1f422f]' : 'font-medium text-[#4a524c]'
         }`}
       >
-        <TicketCheck className="h-4 w-4" />
+        <TicketCheck className="h-4 w-4" strokeWidth={isBookings ? 2.3 : 1.9} />
         <span>{t.web.myBookings}</span>
       </Link>
       <Link
         href={signedIn ? `/${locale}/account` : `/${locale}/login`}
-        className="flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-[#555555]"
+        className="flex min-h-[58px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium tracking-[0.01em] text-[#4a524c] transition-[color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.94]"
       >
-        <User className="h-4 w-4" />
+        <User className="h-4 w-4" strokeWidth={1.9} />
         <span>{signedIn ? t.web.landing.myAccountCta : t.web.landing.signInCta}</span>
       </Link>
     </nav>
