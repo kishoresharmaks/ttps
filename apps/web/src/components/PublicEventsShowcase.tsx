@@ -29,6 +29,76 @@ function formatInr(paise: number | null): string {
   return `₹${Math.round(paise / 100)} / person`;
 }
 
+function EventsJsonLd({
+  events,
+  locale,
+}: {
+  events: FarmEventDto[];
+  locale: SupportedLocale;
+}) {
+  if (events.length === 0) return null;
+  const siteBase = (process.env.NEXT_PUBLIC_SITE_URL || 'https://thathathotam.com').replace(
+    /\/+$/,
+    '',
+  );
+  const graph = events.slice(0, 20).map((ev) => {
+    const imgUrl = ev.imageUrl ? resolvePublicMediaUrl(ev.imageUrl) : undefined;
+    const startIso = ev.startTime ? `${ev.eventDate}T${ev.startTime}:00+05:30` : ev.eventDate;
+    const endDate = ev.endDate ?? ev.eventDate;
+    const endIso = ev.endTime ? `${endDate}T${ev.endTime}:00+05:30` : endDate;
+    return {
+      '@type': 'Event',
+      name: pickBilingualText({ en: ev.titleEn, ta: ev.titleTa }, locale),
+      description: pickBilingualText({ en: ev.descriptionEn, ta: ev.descriptionTa }, locale),
+      startDate: startIso,
+      endDate: endIso,
+      eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+      eventStatus:
+        ev.status === 'CANCELLED'
+          ? 'https://schema.org/EventCancelled'
+          : 'https://schema.org/EventScheduled',
+      ...(imgUrl ? { image: [imgUrl] } : {}),
+      url: `${siteBase}/${locale}/farms/${ev.farmSlug}`,
+      location: {
+        '@type': 'Place',
+        name: pickBilingualText({ en: ev.farmName, ta: ev.farmNameTa }, locale),
+        address: {
+          '@type': 'PostalAddress',
+          addressLocality: ev.districtNameEn,
+          addressRegion: 'Tamil Nadu',
+          addressCountry: 'IN',
+        },
+      },
+      organizer: {
+        '@type': 'Organization',
+        name: pickBilingualText({ en: ev.farmName, ta: ev.farmNameTa }, locale),
+        url: `${siteBase}/${locale}/farms/${ev.farmSlug}`,
+      },
+      ...(ev.entryFeePaise !== null
+        ? {
+            offers: {
+              '@type': 'Offer',
+              price: (ev.entryFeePaise / 100).toFixed(2),
+              priceCurrency: 'INR',
+              availability: 'https://schema.org/InStock',
+              url: `${siteBase}/${locale}/farms/${ev.farmSlug}`,
+            },
+          }
+        : {}),
+    };
+  });
+
+  return (
+    <script
+      type="application/ld+json"
+      // Safe structured data serialized from typed DB DTOs
+      dangerouslySetInnerHTML={{
+        __html: JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }),
+      }}
+    />
+  );
+}
+
 function EventDetailModal({
   event,
   locale,
@@ -234,7 +304,11 @@ export function HomeEventsShowcase({
   }
 
   return (
-    <section className="mx-auto w-full max-w-7xl space-y-12 px-5 py-12 sm:px-8">
+    <section
+      aria-label="Farm events and workshops"
+      className="mx-auto w-full max-w-7xl space-y-12 px-5 py-12 sm:px-8"
+    >
+      <EventsJsonLd events={events} locale={locale} />
       {farmEvents.length > 0 && (
         <div className="space-y-5">
           <div className="flex flex-wrap items-end justify-between gap-3">
@@ -323,7 +397,11 @@ export function FarmEventsSection({
   if (events.length === 0) return null;
 
   return (
-    <section className="mx-auto w-full max-w-6xl px-5 pb-12 sm:px-8">
+    <section
+      aria-label="Upcoming events at this farm"
+      className="mx-auto w-full max-w-6xl px-5 pb-12 sm:px-8"
+    >
+      <EventsJsonLd events={events} locale={locale} />
       <div className="space-y-5 rounded-3xl border border-[#e5ded0] bg-white p-6 sm:p-8 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -390,6 +468,7 @@ export function EventsDirectoryClient({
 
   return (
     <div className="space-y-6">
+      <EventsJsonLd events={filtered} locale={locale} />
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e5ded0] bg-white p-4">
         <div className="flex flex-wrap gap-2">
           <button

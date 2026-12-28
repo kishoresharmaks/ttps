@@ -1,6 +1,11 @@
 'use client';
 
-import { SupportedLocale, getTranslations, pickBilingualText } from '@ttps/shared';
+import {
+  FarmEventDto,
+  SupportedLocale,
+  getTranslations,
+  pickBilingualText,
+} from '@ttps/shared';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import {
@@ -27,6 +32,7 @@ import {
   useSavedFarms,
 } from './CustomerChrome';
 import type { ResolvedFeaturedFarm } from './LandingShowcase';
+import { HomeEventsShowcase } from './PublicEventsShowcase';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -35,6 +41,8 @@ interface CustomerMarketplaceHubProps {
   districts: PublicDistrictItem[];
   featuredFarms: ResolvedFeaturedFarm[];
   totalVerifiedFarms: number;
+  events?: FarmEventDto[];
+  initialDistrictId?: string;
   customerUser: CustomerAuthMeResponse;
   onSignedOut: () => void;
 }
@@ -44,6 +52,8 @@ export function CustomerMarketplaceHub({
   districts,
   featuredFarms,
   totalVerifiedFarms,
+  events = [],
+  initialDistrictId = '',
   customerUser: _customerUser,
   onSignedOut,
 }: CustomerMarketplaceHubProps) {
@@ -55,7 +65,7 @@ export function CustomerMarketplaceHub({
   const portalUrl = process.env.NEXT_PUBLIC_PORTAL_URL || 'http://localhost:3001';
 
   const [searchQuery, setSearchQuery] = React.useState('');
-  const [selectedDistrictId, setSelectedDistrictId] = React.useState('');
+  const [selectedDistrictId, setSelectedDistrictId] = React.useState(initialDistrictId);
   const [savedOnly, setSavedOnly] = React.useState(
     () =>
       typeof window !== 'undefined' &&
@@ -568,6 +578,29 @@ export function CustomerMarketplaceHub({
             })}
           </div>
         </section>
+
+        {events.length > 0 && (() => {
+          const filteredEvents = selectedDistrictId
+            ? events.filter((ev) => ev.districtId === selectedDistrictId)
+            : events;
+          const activeDistrict = selectedDistrictId
+            ? districts.find((d) => d.id === selectedDistrictId)
+            : undefined;
+          const districtLabel = activeDistrict
+            ? pickBilingualText(
+                { en: activeDistrict.nameEn, ta: activeDistrict.nameTa },
+                locale,
+              )
+            : null;
+          return (
+            <HomeEventsShowcase
+              locale={locale}
+              events={filteredEvents}
+              districtId={selectedDistrictId || undefined}
+              districtLabel={districtLabel}
+            />
+          );
+        })()}
 
         <CustomerMeadowFooter locale={locale} />
         <CustomerMobileBottomBar locale={locale} />

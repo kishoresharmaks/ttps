@@ -68,24 +68,16 @@ export function HomeExperienceSwitcher({
 
   if (customerUser) {
     return (
-      <>
-        <CustomerMarketplaceHub
-          locale={locale}
-          districts={districts}
-          featuredFarms={featuredFarms}
-          totalVerifiedFarms={totalVerifiedFarms}
-          customerUser={customerUser}
-          onSignedOut={() => setCustomerUser(null)}
-        />
-        <div className="bg-[#faf6ee]">
-          <HomeEventsShowcase
-            locale={locale}
-            events={events}
-            districtId={selectedDistrictId}
-            districtLabel={selectedDistrictLabel}
-          />
-        </div>
-      </>
+      <CustomerMarketplaceHub
+        locale={locale}
+        districts={districts}
+        featuredFarms={featuredFarms}
+        totalVerifiedFarms={totalVerifiedFarms}
+        customerUser={customerUser}
+        onSignedOut={() => setCustomerUser(null)}
+        events={events}
+        initialDistrictId={selectedDistrictId}
+      />
     );
   }
 
