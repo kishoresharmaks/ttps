@@ -4,9 +4,8 @@ import {
   SupportedLocale,
   pickBilingualText,
 } from '@ttps/shared';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Animated,
   ImageBackground,
   Linking,
   Modal,
@@ -15,6 +14,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { FarmImage } from '../components/FarmImage';
@@ -60,51 +60,6 @@ const SURFACE_WHITE = '#FFFFFF';
 const GREEN_DEEP = colors.deepHarvestGreen; // #133822
 const TEXT_DARK = '#18241C';
 const TEXT_MUTED = '#68736B';
-
-function HeartToggleButton({
-  liked,
-  farmName,
-  onPress,
-}: {
-  liked: boolean;
-  farmName: string;
-  onPress: () => void;
-}) {
-  const scale = useRef(new Animated.Value(1)).current;
-
-  function handlePress() {
-    Animated.sequence([
-      Animated.timing(scale, { toValue: 0.72, duration: 85, useNativeDriver: true }),
-      Animated.spring(scale, {
-        toValue: 1,
-        damping: 7,
-        stiffness: 320,
-        mass: 0.6,
-        useNativeDriver: true,
-      }),
-    ]).start();
-    onPress();
-  }
-
-  return (
-    <Pressable
-      onPress={handlePress}
-      hitSlop={6}
-      accessibilityRole="button"
-      accessibilityLabel={liked ? `Unsave ${farmName}` : `Save ${farmName}`}
-      style={styles.heartBtn}
-    >
-      <Animated.View style={{ transform: [{ scale }] }}>
-        <AppIcon
-          name="heart"
-          size={16}
-          color={liked ? '#E14E3D' : '#FFFFFF'}
-          strokeWidth={liked ? 2.5 : 2.1}
-        />
-      </Animated.View>
-    </Pressable>
-  );
-}
 
 function SectionHeading({
   icon,
@@ -208,16 +163,15 @@ export function DiscoverScreen({
   onChangeLocale,
   onOpenFarm,
   onOpenExplore,
-  onOpenBookings,
 }: DiscoverScreenProps) {
   const [districts, setDistricts] = useState<MobileDistrictItem[]>([]);
   const [farms, setFarms] = useState<MobileFarmCardItem[]>([]);
   const [events, setEvents] = useState<FarmEventDto[]>([]);
   const [selectedEvent, setSelectedEvent] = useState<FarmEventDto | null>(null);
   const [selectedDistrictId, setSelectedDistrictId] = useState<string | null>(null);
+  const [searchText, setSearchText] = useState('');
   const [districtSheetOpen, setDistrictSheetOpen] = useState(false);
   const [activePill, setActivePill] = useState<HomeCategoryPill['id']>('all');
-  const [likedIds, setLikedIds] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -274,10 +228,6 @@ export function DiscoverScreen({
     void loadData(false);
   }, [loadData]);
 
-  const toggleLike = (farmId: string) => {
-    setLikedIds((prev) => ({ ...prev, [farmId]: !prev[farmId] }));
-  };
-
   const handlePillPress = (pill: HomeCategoryPill) => {
     setActivePill(pill.id);
     if (pill.exploreParams) {
@@ -286,6 +236,14 @@ export function DiscoverScreen({
         ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
       });
     }
+  };
+
+  const handleSearchSubmit = () => {
+    const trimmed = searchText.trim();
+    onOpenExplore({
+      ...(trimmed ? { search: trimmed } : {}),
+      ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
+    });
   };
 
   const seeAllLabel = locale === 'ta' ? 'அனைத்தும்' : 'See All';
@@ -310,16 +268,7 @@ export function DiscoverScreen({
           style={styles.heroBanner}
         >
           <View style={styles.heroTopRow}>
-            <Pressable
-              onPress={() =>
-                onOpenExplore(selectedDistrictId ? { districtId: selectedDistrictId } : undefined)
-              }
-              accessibilityRole="button"
-              accessibilityLabel="Open menu"
-              style={styles.heroIconBtn}
-            >
-              <AppIcon name="menu" size={19} color={GREEN_DEEP} strokeWidth={2.4} />
-            </Pressable>
+            <View style={styles.heroSpacer} />
 
             <View style={styles.heroBrandCenter}>
               <View style={styles.heroLeafBadge}>
@@ -330,36 +279,25 @@ export function DiscoverScreen({
               <Text style={styles.heroSubtitleEn}>Thatha Thottam • Patti Samayal</Text>
             </View>
 
-            <View style={styles.heroRightBtns}>
-              <Pressable
-                onPress={onOpenBookings}
-                accessibilityRole="button"
-                accessibilityLabel="Bookings and notifications"
-                style={styles.heroIconBtn}
-              >
-                <AppIcon name="bell" size={17} color={GREEN_DEEP} strokeWidth={2.2} />
-                <View style={styles.notifDot} />
-              </Pressable>
-              <Pressable
-                onPress={() => onChangeLocale(locale === 'en' ? 'ta' : 'en')}
-                accessibilityRole="button"
-                accessibilityLabel="Switch language"
-                style={styles.heroIconBtn}
-              >
-                <Text style={styles.langToggleText}>{locale === 'en' ? 'த' : 'EN'}</Text>
-              </Pressable>
-            </View>
+            <Pressable
+              onPress={() => onChangeLocale(locale === 'en' ? 'ta' : 'en')}
+              accessibilityRole="button"
+              accessibilityLabel="Switch language"
+              style={styles.heroIconBtn}
+            >
+              <Text style={styles.langToggleText}>{locale === 'en' ? 'த' : 'EN'}</Text>
+            </Pressable>
           </View>
         </ImageBackground>
 
-        {/* Solid Floating Split Search Pill */}
+        {/* Solid Floating Split Search Pill: District Picker | Keyword Search */}
         <View style={styles.searchPillWrap}>
           <View style={styles.searchPill}>
             <Pressable
               onPress={() => setDistrictSheetOpen(true)}
               accessibilityRole="button"
               accessibilityLabel="Search by District"
-              style={styles.searchHalf}
+              style={styles.searchDistrictBtn}
             >
               <AppIcon name="map-pin" size={17} color={GREEN_DEEP} strokeWidth={2.2} />
               <Text style={styles.searchText} numberOfLines={1}>
@@ -369,28 +307,37 @@ export function DiscoverScreen({
                       locale,
                     )
                   : locale === 'ta'
-                    ? 'மாவட்டம் தேர்வு'
-                    : 'Search by District'}
+                    ? 'மாவட்டம்'
+                    : 'District'}
               </Text>
               <AppIcon name="chevron-down" size={14} color={TEXT_MUTED} strokeWidth={2.2} />
             </Pressable>
 
             <View style={styles.searchDivider} />
 
-            <Pressable
-              onPress={() =>
-                onOpenExplore(selectedDistrictId ? { districtId: selectedDistrictId } : undefined)
-              }
-              accessibilityRole="button"
-              accessibilityLabel="Search by Location"
-              style={styles.searchHalf}
-            >
-              <AppIcon name="target" size={17} color={GREEN_DEEP} strokeWidth={2.2} />
-              <Text style={styles.searchText} numberOfLines={1}>
-                {locale === 'ta' ? 'இடம் தேடுக' : 'Search by Location'}
-              </Text>
-              <AppIcon name="chevron-down" size={14} color={TEXT_MUTED} strokeWidth={2.2} />
-            </Pressable>
+            <View style={styles.searchInputWrap}>
+              <AppIcon name="search" size={16} color={GREEN_DEEP} strokeWidth={2.2} />
+              <TextInput
+                value={searchText}
+                onChangeText={setSearchText}
+                onSubmitEditing={handleSearchSubmit}
+                returnKeyType="search"
+                placeholder={locale === 'ta' ? 'பண்ணை, உணவு தேடுக…' : 'Search farms, food…'}
+                placeholderTextColor={TEXT_MUTED}
+                style={styles.searchInput}
+                accessibilityLabel="Search farms, food, or keywords"
+              />
+              {searchText.length > 0 ? (
+                <Pressable
+                  onPress={() => setSearchText('')}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear search"
+                >
+                  <AppIcon name="x" size={14} color={TEXT_MUTED} strokeWidth={2.2} />
+                </Pressable>
+              ) : null}
+            </View>
           </View>
         </View>
 
@@ -438,7 +385,7 @@ export function DiscoverScreen({
             }
             seeAllLabel={seeAllLabel}
             onSeeAll={() =>
-              onOpenExplore(selectedDistrictId ? { districtId: selectedDistrictId } : undefined)
+              onOpenExplore(selectedDistrictId ? { districtId: selectedDistrictId } : {})
             }
           />
 
@@ -502,14 +449,6 @@ export function DiscoverScreen({
                       borderRadius={0}
                       style={styles.fillCard}
                     />
-
-                    <View style={styles.heartWrap}>
-                      <HeartToggleButton
-                        liked={Boolean(likedIds[farm.id])}
-                        farmName={farmName}
-                        onPress={() => toggleLike(farm.id)}
-                      />
-                    </View>
 
                     <View style={styles.farmOverlay}>
                       <View style={styles.verifiedPill}>
@@ -844,16 +783,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  heroRightBtns: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  notifDot: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: '#D92D20',
-  },
+  heroSpacer: { width: 38, height: 38 },
   langToggleText: { color: GREEN_DEEP, fontSize: 12, fontWeight: '800' },
   heroBrandCenter: { flex: 1, alignItems: 'center', paddingHorizontal: 8 },
   heroLeafBadge: {
@@ -904,15 +834,29 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 5 },
     elevation: 6,
   },
-  searchHalf: {
+  searchDistrictBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 2,
+    maxWidth: '42%',
+  },
+  searchInputWrap: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingHorizontal: 10,
   },
-  searchText: { flex: 1, color: TEXT_DARK, fontSize: 13, fontWeight: '600' },
+  searchInput: {
+    flex: 1,
+    color: TEXT_DARK,
+    fontSize: 13,
+    fontWeight: '500',
+    paddingVertical: 0,
+  },
+  searchText: { color: TEXT_DARK, fontSize: 13, fontWeight: '600', flexShrink: 1 },
   searchDivider: { width: 1, height: 24, backgroundColor: BORDER_SUBTLE },
 
   chipsRow: { paddingHorizontal: 14, paddingTop: 14, paddingBottom: 4, gap: 8 },
@@ -964,17 +908,6 @@ const styles = StyleSheet.create({
     backgroundColor: SURFACE_WHITE,
     borderWidth: 1,
     borderColor: BORDER_SUBTLE,
-  },
-  heartWrap: { position: 'absolute', top: 10, right: 10 },
-  heartBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.75)',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   farmOverlay: {
     position: 'absolute',
