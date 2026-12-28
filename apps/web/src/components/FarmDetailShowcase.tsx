@@ -292,6 +292,24 @@ export function FarmDetailShowcase({
               </span>
             </button>
           </div>
+
+          {heroPhotos.length < 4 && (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#ece3d0] bg-[#fcfaf5] px-4 py-2.5 text-xs text-[#555555]">
+              <span>
+                <strong className="font-semibold text-[#222222]">
+                  {heroPhotos.length} verified photo uploaded so far.
+                </strong>{' '}
+                Ask the host directly on WhatsApp or phone for extra views (entrance, stay, dining,
+                activities, restrooms, surroundings).
+              </span>
+              <a
+                href="#where"
+                className="shrink-0 font-semibold text-[#244B35] underline underline-offset-2"
+              >
+                Request photos
+              </a>
+            </div>
+          )}
         </div>
 
         {/* ================================================================
@@ -420,8 +438,12 @@ export function FarmDetailShowcase({
                 >
                   {(availability?.experiences?.length ?? 0) > 0 ? (
                     <>
-                      <strong className="font-bold">Exclusive farm stay booking.</strong>{' '}
-                      Select an available date and experience slot to see host guest capacity and reserve the farm for your group.
+                      <strong className="font-bold">
+                        Private single-group booking · Priced per guest.
+                      </strong>{' '}
+                      Your booked date is reserved exclusively for your group (no other groups join
+                      your slot), and the total tariff is calculated per guest based on your
+                      selected headcount.
                     </>
                   ) : (
                     t.web.capacityNotice
@@ -504,10 +526,33 @@ export function FarmDetailShowcase({
                 </div>
 
                 {reviewsData.reviews.length === 0 ? (
-                  <p className="text-sm text-[#717171]">
-                    No completed-visit reviews yet. Reviews appear once guests check in and complete
-                    their visit.
-                  </p>
+                  <div className="rounded-2xl border border-[#ece3d0] bg-[#fcfbf8] p-5 space-y-3">
+                    <p className="text-sm font-semibold text-[#222222]">
+                      No completed-visit reviews yet
+                    </p>
+                    <p className="text-xs leading-relaxed text-[#555555]">
+                      TTPS never displays seeded or unverified ratings. Reviews and visitor photos
+                      are unlocked only after a guest checks in and completes a verified visit.
+                    </p>
+                    <div className="grid gap-2.5 pt-1 text-xs sm:grid-cols-3">
+                      <div className="rounded-xl border border-[#ece3d0] bg-white px-3 py-2">
+                        <p className="font-semibold text-[#244B35]">Farm Verified</p>
+                        <p className="text-[#555555]">Reviewed by TTPS admin</p>
+                      </div>
+                      <div className="rounded-xl border border-[#ece3d0] bg-white px-3 py-2">
+                        <p className="font-semibold text-[#244B35]">Approved Capacity</p>
+                        <p className="text-[#555555]">
+                          {farm.approvedCapacity !== null
+                            ? `Up to ${farm.approvedCapacity} guests`
+                            : 'Confirm with host'}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-[#ece3d0] bg-white px-3 py-2">
+                        <p className="font-semibold text-[#244B35]">Direct Host Access</p>
+                        <p className="text-[#555555]">{hostName}</p>
+                      </div>
+                    </div>
+                  </div>
                 ) : (
                   <ul className="grid gap-3.5 sm:grid-cols-2">
                     {reviewsData.reviews.map((r) => (

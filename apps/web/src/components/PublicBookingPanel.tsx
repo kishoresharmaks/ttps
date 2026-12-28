@@ -103,6 +103,8 @@ export function PublicBookingPanel({
   );
   const [guestCount, setGuestCount] = useState(1);
   const [guestNotes, setGuestNotes] = useState('');
+  const [showAuthStep, setShowAuthStep] = useState(false);
+  const draftStorageKey = `ttps_booking_draft_${farmId}`;
 
   const availableMethods = (
     [
@@ -144,6 +146,44 @@ export function PublicBookingPanel({
       window.removeEventListener(CUSTOMER_AUTH_EVENT, syncToken);
     };
   }, []);
+
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem(draftStorageKey);
+      if (!raw) return;
+      const draft = JSON.parse(raw) as {
+        selectedExpId?: string;
+        selectedSlotId?: string;
+        guestCount?: number;
+        guestNotes?: string;
+      };
+      if (draft.selectedExpId && experiences.some((e) => e.id === draft.selectedExpId)) {
+        setSelectedExpId(draft.selectedExpId);
+      }
+      if (draft.selectedSlotId && slots.some((s) => s.id === draft.selectedSlotId && isSlotBookable(s))) {
+        setSelectedSlotId(draft.selectedSlotId);
+      }
+      if (typeof draft.guestCount === 'number' && Number.isFinite(draft.guestCount) && draft.guestCount >= 1) {
+        setGuestCount(draft.guestCount);
+      }
+      if (typeof draft.guestNotes === 'string') {
+        setGuestNotes(draft.guestNotes);
+      }
+    } catch {
+      // Ignore malformed draft data
+    }
+  }, [draftStorageKey, experiences, slots]);
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(
+        draftStorageKey,
+        JSON.stringify({ selectedExpId, selectedSlotId, guestCount, guestNotes }),
+      );
+    } catch {
+      // Ignore storage quota / privacy errors
+    }
+  }, [draftStorageKey, selectedExpId, selectedSlotId, guestCount, guestNotes]);
 
   const activeHoldExpiry =
     bookingResult?.booking.status === 'PENDING_PAYMENT'
@@ -344,6 +384,31 @@ export function PublicBookingPanel({
       <p className="rounded-xl border border-[#518a36]/20 bg-[#eef3e8]/65 px-3 py-2 text-[11px] leading-relaxed text-[#244B35]">
         {hub.exclusiveFarmNotice}
       </p>
+
+      <ol
+        aria-label="Booking steps"
+        className="grid grid-cols-3 gap-1.5 rounded-xl bg-[#faf5ea] p-1.5 text-[10px] font-semibold"
+      >
+        <li className="rounded-lg bg-white px-2 py-1 text-center text-[#244B35] shadow-2xs">
+          1. Select visit
+        </li>
+        <li
+          className={`rounded-lg px-2 py-1 text-center ${
+            accessToken || showAuthStep
+              ? 'bg-white text-[#244B35] shadow-2xs'
+              : 'text-[#717171]'
+          }`}
+        >
+          2. {accessToken ? 'Signed in' : 'Sign in'}
+        </li>
+        <li
+          className={`rounded-lg px-2 py-1 text-center ${
+            bookingResult ? 'bg-white text-[#244B35] shadow-2xs' : 'text-[#717171]'
+          }`}
+        >
+          3. Confirm &amp; pay
+        </li>
+      </ol>
 
       {errorMsg && (
         <div
@@ -637,19 +702,55 @@ export function PublicBookingPanel({
       </div>
 
       {!accessToken ? (
-        <div className="rounded-2xl border border-[#ece3d0] bg-[#faf5ea] p-4 space-y-3">
-          <p className="text-xs font-bold text-[#4b2e13]">
-            Sign in or create a free account to reserve
-          </p>
-          <CustomerAuthForm
-            locale={locale}
-            initialMode="login"
-            compact
-            onSuccess={(tokens) => {
-              setAccessToken(tokens.accessToken);
-              setErrorMsg(null);
-            }}
-          />
+        <div className="space-y-3">
+          {!showAuthStep ? (
+            <button
+              type="button"
+              disabled={!selectedSlot || !isSlotBookable(selectedSlot)}
+              onClick={() => {
+                setErrorMsg(null);
+                setShowAuthStep(true);
+              }}
+              className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full bg-[#e0740f] px-6 text-sm font-semibold text-white shadow-sm transition hover:bg-[#c8640a] disabled:opacity-50"
+            >
+              <span className="tabular-nums">
+                Continue to Reserve ({formatInr(totalPayablePaise)})
+              </span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          ) : (
+            <div className="rounded-2xl border border-[#ece3d0] bg-[#faf5ea] p-4 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="space-y-0.5">
+                  <p className="text-xs font-bold text-[#4b2e13]">
+                    Sign in or create a free account to reserve
+                  </p>
+                  <p className="text-[11px] text-[#555555] tabular-nums">
+                    Your selection ({selectedSlot ? `${selectedSlot.slotDate.slice(0, 10)}, ` : ''}
+                    {effectiveGuestCount} guest{effectiveGuestCount === 1 ? '' : 's'},{' '}
+                    {formatInr(totalPayablePaise)}) is saved automatically.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAuthStep(false)}
+                  className="shrink-0 text-[11px] font-semibold text-[#717171] hover:text-[#222222]"
+                >
+                  Change
+                </button>
+              </div>
+              <CustomerAuthForm
+                locale={locale}
+                initialMode="login"
+                compact
+                onSuccess={(tokens) => {
+                  setAccessToken(tokens.accessToken);
+                  setShowAuthStep(false);
+                  setErrorMsg(null);
+                }}
+              />
+            </div>
+          )}
         </div>
       ) : (
         <form onSubmit={handleCreateBooking} className="space-y-3">

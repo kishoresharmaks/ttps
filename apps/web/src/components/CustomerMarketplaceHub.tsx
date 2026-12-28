@@ -500,30 +500,69 @@ export function CustomerMarketplaceHub({
         </section>
 
         {/* ================================================================
-            BAND 5: HOW TTPS WORKS + FULL-WIDTH FARMER HOST CTA BANNER
+            BAND 5: HOW TTPS WORKS
         ================================================================ */}
-        <section className="mx-auto max-w-7xl px-5 py-12 sm:px-8 sm:py-16 space-y-12">
-          <div>
-            <h2 className="mb-7 text-xl font-bold tracking-tight text-[#4b2e13] sm:text-2xl">
-              {hub.howWorksTitle}
-            </h2>
-            <div className="grid gap-8 md:grid-cols-3">
-              {[
-                { n: 1, title: t.web.landing.step1Title, desc: t.web.landing.step1Desc },
-                { n: 2, title: t.web.landing.step2Title, desc: t.web.landing.step2Desc },
-                { n: 3, title: t.web.landing.step3Title, desc: t.web.landing.step3Desc },
-              ].map((step) => (
-                <div key={step.n} className="space-y-3">
-                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#eef3e8] text-xs font-bold text-[#244B35] tabular-nums">
-                    {step.n}
-                  </span>
-                  <h3 className="text-base font-bold text-[#222222]">{step.title}</h3>
-                  <p className="text-sm leading-relaxed text-[#555555]">{step.desc}</p>
-                </div>
-              ))}
-            </div>
+        <section className="mx-auto max-w-7xl px-5 py-12 sm:px-8 sm:py-14">
+          <h2 className="mb-7 text-xl font-bold tracking-tight text-[#4b2e13] sm:text-2xl">
+            {hub.howWorksTitle}
+          </h2>
+          <div className="grid gap-8 md:grid-cols-3">
+            {[
+              { n: 1, title: t.web.landing.step1Title, desc: t.web.landing.step1Desc },
+              { n: 2, title: t.web.landing.step2Title, desc: t.web.landing.step2Desc },
+              { n: 3, title: t.web.landing.step3Title, desc: t.web.landing.step3Desc },
+            ].map((step) => (
+              <div key={step.n} className="space-y-3">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#eef3e8] text-xs font-bold text-[#244B35] tabular-nums">
+                  {step.n}
+                </span>
+                <h3 className="text-base font-bold text-[#222222]">{step.title}</h3>
+                <p className="text-sm leading-relaxed text-[#555555]">{step.desc}</p>
+              </div>
+            ))}
           </div>
+        </section>
 
+        {/* ================================================================
+            BAND 6 & 7: UPCOMING FARM EVENTS + LEARN FARMING WORKSHOPS
+        ================================================================ */}
+        {events.length > 0 && (() => {
+          const filteredEvents = selectedDistrictId
+            ? events.filter((ev) => ev.districtId === selectedDistrictId)
+            : events;
+          const activeDistrict = selectedDistrictId
+            ? districts.find((d) => d.id === selectedDistrictId)
+            : undefined;
+          const districtLabel = activeDistrict
+            ? pickBilingualText(
+                { en: activeDistrict.nameEn, ta: activeDistrict.nameTa },
+                locale,
+              )
+            : null;
+          return (
+            <>
+              <HomeEventsShowcase
+                locale={locale}
+                events={filteredEvents}
+                districtId={selectedDistrictId || undefined}
+                districtLabel={districtLabel}
+                section="events"
+              />
+              <HomeEventsShowcase
+                locale={locale}
+                events={filteredEvents}
+                districtId={selectedDistrictId || undefined}
+                districtLabel={districtLabel}
+                section="workshops"
+              />
+            </>
+          );
+        })()}
+
+        {/* ================================================================
+            BAND 8: RUN A FARM? HOST WITH US BANNER
+        ================================================================ */}
+        <section className="mx-auto max-w-7xl px-5 py-8 sm:px-8 sm:py-12">
           <div className="flex flex-col justify-between gap-6 rounded-3xl bg-[#244B35] px-7 py-8 text-white sm:flex-row sm:items-center sm:px-10 sm:py-10">
             <div className="max-w-xl space-y-2">
               <h2 className="text-2xl font-bold tracking-tight text-white">
@@ -542,7 +581,7 @@ export function CustomerMarketplaceHub({
         </section>
 
         {/* ================================================================
-            BAND 6: COMMON QUESTIONS (FAQ ACCORDION)
+            BAND 9: COMMON QUESTIONS (FAQ ACCORDION)
         ================================================================ */}
         <section className="mx-auto max-w-4xl px-5 pb-14 sm:px-8">
           <h2 className="mb-5 text-xl font-bold tracking-tight text-[#4b2e13] sm:text-2xl">
@@ -579,29 +618,7 @@ export function CustomerMarketplaceHub({
           </div>
         </section>
 
-        {events.length > 0 && (() => {
-          const filteredEvents = selectedDistrictId
-            ? events.filter((ev) => ev.districtId === selectedDistrictId)
-            : events;
-          const activeDistrict = selectedDistrictId
-            ? districts.find((d) => d.id === selectedDistrictId)
-            : undefined;
-          const districtLabel = activeDistrict
-            ? pickBilingualText(
-                { en: activeDistrict.nameEn, ta: activeDistrict.nameTa },
-                locale,
-              )
-            : null;
-          return (
-            <HomeEventsShowcase
-              locale={locale}
-              events={filteredEvents}
-              districtId={selectedDistrictId || undefined}
-              districtLabel={districtLabel}
-            />
-          );
-        })()}
-
+        {/* BAND 10: FOOTER */}
         <CustomerMeadowFooter locale={locale} />
         <CustomerMobileBottomBar locale={locale} />
       </div>

@@ -193,7 +193,7 @@ export const en = {
         'Manage your visitor display name, preferred language, and verified contact details.',
       bookedOnDateLabel: 'Booked on this date',
       exclusiveFarmNotice:
-        'Each reservation locks the entire farm exclusively for your group on that date.',
+        'Private single-group booking · Priced per guest: only your group visits the farm on your booked date (no shared groups), and your total is calculated per guest based on your selected headcount.',
       holdExpiryNotice: 'Unpaid reservation holds expire automatically after 15 minutes.',
       resumePaymentCta: 'Resume Payment',
       printPassCta: 'Print Pass & Receipt',

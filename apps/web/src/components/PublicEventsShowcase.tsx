@@ -187,6 +187,15 @@ function EventDetailModal({
             </div>
           )}
 
+          <p className="rounded-xl border border-[#eee4d0] bg-[#fcfaf5] px-3.5 py-2.5 text-xs leading-relaxed text-[#5c4727]">
+            <strong className="font-semibold">
+              Status:{' '}
+              {event.status === 'CANCELLED' ? 'Cancelled' : 'Scheduled — confirm with host'}
+            </strong>
+            . Date, time, and seat availability should be confirmed directly with the farm host
+            before travel. No online payment is collected on this page.
+          </p>
+
           {event.highlights && (
             <div className="rounded-2xl bg-[#eef5ec] p-3.5">
               <p className="text-xs font-bold text-[#133822]">Highlights</p>
@@ -288,15 +297,23 @@ export function HomeEventsShowcase({
   events,
   districtId,
   districtLabel,
+  section = 'all',
 }: {
   locale: SupportedLocale;
   events: FarmEventDto[];
   districtId?: string;
   districtLabel?: string | null;
+  section?: 'all' | 'events' | 'workshops';
 }) {
   const [selected, setSelected] = React.useState<FarmEventDto | null>(null);
-  const farmEvents = events.filter((e) => e.category !== 'WORKSHOP').slice(0, 4);
-  const workshops = events.filter((e) => e.category === 'WORKSHOP').slice(0, 4);
+  const showEvents = section === 'all' || section === 'events';
+  const showWorkshops = section === 'all' || section === 'workshops';
+  const farmEvents = showEvents
+    ? events.filter((e) => e.category !== 'WORKSHOP').slice(0, 4)
+    : [];
+  const workshops = showWorkshops
+    ? events.filter((e) => e.category === 'WORKSHOP').slice(0, 4)
+    : [];
   const districtQs = districtId ? `districtId=${encodeURIComponent(districtId)}` : '';
 
   if (farmEvents.length === 0 && workshops.length === 0) {
@@ -305,10 +322,16 @@ export function HomeEventsShowcase({
 
   return (
     <section
-      aria-label="Farm events and workshops"
-      className="mx-auto w-full max-w-7xl space-y-12 px-5 py-12 sm:px-8"
+      aria-label={
+        section === 'events'
+          ? 'Upcoming farm events'
+          : section === 'workshops'
+            ? 'Learn farming workshops'
+            : 'Farm events and workshops'
+      }
+      className="mx-auto w-full max-w-7xl space-y-12 px-5 py-10 sm:px-8"
     >
-      <EventsJsonLd events={events} locale={locale} />
+      <EventsJsonLd events={[...farmEvents, ...workshops]} locale={locale} />
       {farmEvents.length > 0 && (
         <div className="space-y-5">
           <div className="flex flex-wrap items-end justify-between gap-3">
