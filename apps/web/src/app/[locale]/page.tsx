@@ -15,17 +15,24 @@ export const dynamic = 'force-dynamic';
 
 export default async function LocalizedHomePage({
   params,
+  searchParams,
 }: Readonly<{
   params: Promise<{ locale: string }>;
+  searchParams: Promise<{ districtId?: string }>;
 }>) {
   const { locale: rawLocale } = await params;
+  const { districtId: rawDistrictId } = await searchParams;
+  const selectedDistrictId = rawDistrictId?.trim() || undefined;
   const locale = resolveLocale(rawLocale);
 
   const [districts, featured, events] = await Promise.all([
     fetchLiveDistricts(),
-    fetchPublicFarms({}),
-    fetchPublicEvents({ limit: 40 }),
+    fetchPublicFarms(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
+    fetchPublicEvents({ districtId: selectedDistrictId, limit: 40 }),
   ]);
+  const selectedDistrictObj = selectedDistrictId
+    ? districts.find((d) => d.id === selectedDistrictId)
+    : undefined;
 
   const enrichmentResults = await Promise.all(
     featured.items.map(async (farm) => {
@@ -66,7 +73,18 @@ export default async function LocalizedHomePage({
         totalVerifiedFarms={featured.pagination.total ?? featuredFarms.length}
       />
       <div className="bg-[#faf6ee]">
-        <HomeEventsShowcase locale={locale} events={events} />
+        <HomeEventsShowcase
+          locale={locale}
+          events={events}
+          districtId={selectedDistrictId}
+          districtLabel={
+            selectedDistrictObj
+              ? locale === 'ta'
+                ? selectedDistrictObj.nameTa
+                : selectedDistrictObj.nameEn
+              : null
+          }
+        />
       </div>
     </>
   );

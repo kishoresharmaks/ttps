@@ -179,10 +179,12 @@ export function buildWhatsAppUrl(whatsapp: string): string {
 
 export async function fetchMobilePublicEvents(params?: {
   districtId?: string;
+  farmId?: string;
   limit?: number;
 }): Promise<FarmEventDto[]> {
   const sp = new URLSearchParams();
   if (params?.districtId) sp.set('districtId', params.districtId);
+  if (params?.farmId) sp.set('farmId', params.farmId);
   if (params?.limit) sp.set('limit', String(params.limit));
   const qs = sp.toString();
   const res = await fetch(`${getMobileApiBaseUrl()}/public/events${qs ? `?${qs}` : ''}`);

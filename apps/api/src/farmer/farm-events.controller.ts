@@ -43,6 +43,7 @@ export class FarmEventsController {
   @ApiOperation({ summary: 'List upcoming published farm events from live districts' })
   listPublicEvents(
     @Query('districtId') districtId?: string,
+    @Query('farmId') farmId?: string,
     @Query('category') category?: string,
     @Query('limit') limitRaw?: string,
   ) {
@@ -53,6 +54,7 @@ export class FarmEventsController {
     const limit = limitRaw ? Number.parseInt(limitRaw, 10) : undefined;
     return this.farmEventsService.listPublicEvents({
       districtId: districtId?.trim() || undefined,
+      farmId: farmId?.trim() || undefined,
       category: validCategory,
       limit: Number.isFinite(limit) ? limit : undefined,
     });

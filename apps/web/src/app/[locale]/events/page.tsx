@@ -15,10 +15,10 @@ export default async function EventsPage({
   searchParams,
 }: Readonly<{
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ category?: string }>;
+  searchParams: Promise<{ category?: string; districtId?: string }>;
 }>) {
   const { locale: rawLocale } = await params;
-  const { category: rawCategory } = await searchParams;
+  const { category: rawCategory, districtId: rawDistrictId } = await searchParams;
   const locale = resolveLocale(rawLocale);
   const initialCategory =
     rawCategory && (FARM_EVENT_CATEGORIES as readonly string[]).includes(rawCategory)
@@ -48,6 +48,7 @@ export default async function EventsPage({
           initialEvents={events}
           districts={districts}
           initialCategory={initialCategory}
+          initialDistrictId={rawDistrictId?.trim() || undefined}
         />
       </main>
       <CustomerMeadowFooter locale={locale} />

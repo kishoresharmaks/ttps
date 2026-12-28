@@ -132,6 +132,7 @@ export class FarmEventsService {
 
   async listPublicEvents(query: {
     districtId?: string;
+    farmId?: string;
     category?: FarmEventCategory;
     limit?: number;
   }): Promise<FarmEventDto[]> {
@@ -144,6 +145,7 @@ export class FarmEventsService {
       where: {
         status: 'PUBLISHED',
         eventDate: { gte: today },
+        ...(query.farmId ? { farmId: query.farmId } : {}),
         farm: {
           status: 'PUBLISHED',
           district: {

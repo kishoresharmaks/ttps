@@ -633,11 +633,13 @@ export async function customerApiRequest<T>(
 
 export async function fetchPublicEvents(params?: {
   districtId?: string;
+  farmId?: string;
   category?: FarmEventCategory;
   limit?: number;
 }): Promise<FarmEventDto[]> {
   const sp = new URLSearchParams();
   if (params?.districtId) sp.set('districtId', params.districtId);
+  if (params?.farmId) sp.set('farmId', params.farmId);
   if (params?.category) sp.set('category', params.category);
   if (params?.limit) sp.set('limit', String(params.limit));
   const qs = sp.toString();

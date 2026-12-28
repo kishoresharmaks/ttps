@@ -216,13 +216,18 @@ function EventCard({
 export function HomeEventsShowcase({
   locale,
   events,
+  districtId,
+  districtLabel,
 }: {
   locale: SupportedLocale;
   events: FarmEventDto[];
+  districtId?: string;
+  districtLabel?: string | null;
 }) {
   const [selected, setSelected] = React.useState<FarmEventDto | null>(null);
   const farmEvents = events.filter((e) => e.category !== 'WORKSHOP').slice(0, 4);
   const workshops = events.filter((e) => e.category === 'WORKSHOP').slice(0, 4);
+  const districtQs = districtId ? `districtId=${encodeURIComponent(districtId)}` : '';
 
   if (farmEvents.length === 0 && workshops.length === 0) {
     return null;
@@ -240,6 +245,7 @@ export function HomeEventsShowcase({
               <div>
                 <h2 className="text-2xl font-bold tracking-tight text-[#133822]">
                   {locale === 'ta' ? 'பண்ணை நிகழ்வுகள்' : 'Upcoming Farm Events'}
+                  {districtLabel ? ` · ${districtLabel}` : ''}
                 </h2>
                 <p className="text-sm text-[#5c645e]">
                   {locale === 'ta'
@@ -249,7 +255,7 @@ export function HomeEventsShowcase({
               </div>
             </div>
             <Link
-              href={`/${locale}/events`}
+              href={`/${locale}/events${districtQs ? `?${districtQs}` : ''}`}
               className="inline-flex items-center gap-1.5 rounded-full border border-[#dfd8c8] bg-white px-4 py-2 text-xs font-bold text-[#133822] transition hover:border-[#133822]"
             >
               {locale === 'ta' ? 'அனைத்தையும் காண்க' : 'See All Events'}
@@ -275,6 +281,7 @@ export function HomeEventsShowcase({
               <div>
                 <h2 className="text-2xl font-bold tracking-tight text-[#133822]">
                   {locale === 'ta' ? 'விவசாயம் கற்க' : 'Learn Farming Workshops'}
+                  {districtLabel ? ` · ${districtLabel}` : ''}
                 </h2>
                 <p className="text-sm text-[#5c645e]">
                   {locale === 'ta'
@@ -284,7 +291,7 @@ export function HomeEventsShowcase({
               </div>
             </div>
             <Link
-              href={`/${locale}/events?category=WORKSHOP`}
+              href={`/${locale}/events?category=WORKSHOP${districtQs ? `&${districtQs}` : ''}`}
               className="inline-flex items-center gap-1.5 rounded-full border border-[#dfd8c8] bg-white px-4 py-2 text-xs font-bold text-[#133822] transition hover:border-[#133822]"
             >
               {locale === 'ta' ? 'பயிற்சிகள் அனைத்தும்' : 'See All Workshops'}
@@ -305,20 +312,71 @@ export function HomeEventsShowcase({
   );
 }
 
+export function FarmEventsSection({
+  locale,
+  events,
+}: {
+  locale: SupportedLocale;
+  events: FarmEventDto[];
+}) {
+  const [selected, setSelected] = React.useState<FarmEventDto | null>(null);
+  if (events.length === 0) return null;
+
+  return (
+    <section className="mx-auto w-full max-w-6xl px-5 pb-12 sm:px-8">
+      <div className="space-y-5 rounded-3xl border border-[#e5ded0] bg-white p-6 sm:p-8 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#fee4e2] text-[#b42318]">
+              <Calendar className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-xl font-bold text-[#133822]">
+                {locale === 'ta' ? 'வரவிருக்கும் நிகழ்வுகள் & பயிற்சிகள்' : 'Upcoming Events & Workshops'}
+              </h2>
+              <p className="text-xs text-[#5c645e]">
+                {locale === 'ta'
+                  ? 'இந்தப் பண்ணையில் நடைபெறும் சிறப்பு நிகழ்வுகள்'
+                  : 'Special festivals, feasts & hands-on sessions hosted at this farm'}
+              </p>
+            </div>
+          </div>
+          <Link
+            href={`/${locale}/events`}
+            className="inline-flex items-center gap-1 text-xs font-bold text-[#133822] hover:underline"
+          >
+            All Events <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {events.map((ev) => (
+            <EventCard key={ev.id} event={ev} locale={locale} onSelect={setSelected} />
+          ))}
+        </div>
+      </div>
+
+      <EventDetailModal event={selected} locale={locale} onClose={() => setSelected(null)} />
+    </section>
+  );
+}
+
 export function EventsDirectoryClient({
   locale,
   initialEvents,
   districts,
   initialCategory,
+  initialDistrictId,
 }: {
   locale: SupportedLocale;
   initialEvents: FarmEventDto[];
   districts: PublicDistrictItem[];
   initialCategory?: FarmEventCategory;
+  initialDistrictId?: string;
 }) {
   const [selected, setSelected] = React.useState<FarmEventDto | null>(null);
   const [category, setCategory] = React.useState<FarmEventCategory | ''>(initialCategory ?? '');
-  const [districtId, setDistrictId] = React.useState<string>('');
+  const [districtId, setDistrictId] = React.useState<string>(initialDistrictId ?? '');
 
   const filtered = React.useMemo(
     () =>
