@@ -1,8 +1,10 @@
 import { resolveLocale } from '@ttps/shared';
 import { HomeExperienceSwitcher } from '../../components/HomeExperienceSwitcher';
 import { ResolvedFeaturedFarm } from '../../components/LandingShowcase';
+import { HomeEventsShowcase } from '../../components/PublicEventsShowcase';
 import {
   fetchLiveDistricts,
+  fetchPublicEvents,
   fetchPublicFarmAvailability,
   fetchPublicFarmReviews,
   fetchPublicFarms,
@@ -19,9 +21,10 @@ export default async function LocalizedHomePage({
   const { locale: rawLocale } = await params;
   const locale = resolveLocale(rawLocale);
 
-  const [districts, featured] = await Promise.all([
+  const [districts, featured, events] = await Promise.all([
     fetchLiveDistricts(),
     fetchPublicFarms({}),
+    fetchPublicEvents({ limit: 40 }),
   ]);
 
   const enrichmentResults = await Promise.all(
@@ -55,11 +58,16 @@ export default async function LocalizedHomePage({
   }));
 
   return (
-    <HomeExperienceSwitcher
-      locale={locale}
-      districts={districts}
-      featuredFarms={featuredFarms}
-      totalVerifiedFarms={featured.pagination.total ?? featuredFarms.length}
-    />
+    <>
+      <HomeExperienceSwitcher
+        locale={locale}
+        districts={districts}
+        featuredFarms={featuredFarms}
+        totalVerifiedFarms={featured.pagination.total ?? featuredFarms.length}
+      />
+      <div className="bg-[#faf6ee]">
+        <HomeEventsShowcase locale={locale} events={events} />
+      </div>
+    </>
   );
 }

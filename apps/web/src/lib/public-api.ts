@@ -2,6 +2,8 @@ import {
   CursorPaginationDirection,
   CursorPaginationMeta,
   ExperienceCategory,
+  FarmEventCategory,
+  FarmEventDto,
   PublicAnalyticsEventType,
   SupportedLocale,
 } from '@ttps/shared';
@@ -627,4 +629,25 @@ export async function customerApiRequest<T>(
     throw err;
   }
   return payload as T;
+}
+
+export async function fetchPublicEvents(params?: {
+  districtId?: string;
+  category?: FarmEventCategory;
+  limit?: number;
+}): Promise<FarmEventDto[]> {
+  const sp = new URLSearchParams();
+  if (params?.districtId) sp.set('districtId', params.districtId);
+  if (params?.category) sp.set('category', params.category);
+  if (params?.limit) sp.set('limit', String(params.limit));
+  const qs = sp.toString();
+  try {
+    const res = await fetch(`${getPublicApiBaseUrl()}/public/events${qs ? `?${qs}` : ''}`, {
+      cache: 'no-store',
+    });
+    if (!res.ok) return [];
+    return (await res.json()) as FarmEventDto[];
+  } catch {
+    return [];
+  }
 }
