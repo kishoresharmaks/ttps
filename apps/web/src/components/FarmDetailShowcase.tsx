@@ -1,6 +1,11 @@
 'use client';
 
-import { SupportedLocale, getTranslations, pickBilingualText } from '@ttps/shared';
+import {
+  FarmEventDto,
+  SupportedLocale,
+  getTranslations,
+  pickBilingualText,
+} from '@ttps/shared';
 import {
   ArrowLeft,
   Car,
@@ -42,12 +47,15 @@ export interface ResolvedFarmPhoto {
   isCover: boolean;
 }
 
+import { FarmEventsSection } from './PublicEventsShowcase';
+
 interface FarmDetailShowcaseProps {
   locale: SupportedLocale;
   farm: PublicFarmDetail;
   photos: ResolvedFarmPhoto[];
   availability: PublicFarmAvailability | null;
   reviewsData: PublicFarmReviewsResponse;
+  farmEvents?: FarmEventDto[];
 }
 
 function getSafeExternalHttpUrl(raw: string | null | undefined): string | null {
@@ -66,6 +74,7 @@ export function FarmDetailShowcase({
   photos,
   availability,
   reviewsData,
+  farmEvents = [],
 }: FarmDetailShowcaseProps) {
   const t = getTranslations(locale);
   const displayName = pickBilingualText({ en: farm.name, ta: farm.nameTa }, locale);
@@ -620,6 +629,8 @@ export function FarmDetailShowcase({
             </aside>
           </div>
         </main>
+
+        <FarmEventsSection locale={locale} events={farmEvents} />
 
         <CustomerMeadowFooter locale={locale} />
         <CustomerMobileBottomBar locale={locale} />

@@ -2,7 +2,6 @@ import { getTranslations, pickBilingualText, resolveLocale } from '@ttps/shared'
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { FarmDetailShowcase, ResolvedFarmPhoto } from '../../../../components/FarmDetailShowcase';
-import { FarmEventsSection } from '../../../../components/PublicEventsShowcase';
 import {
   fetchPublicEvents,
   fetchPublicFarmAvailability,
@@ -64,17 +63,13 @@ export default async function PublicFarmDetailPage({
   }));
 
   return (
-    <>
-      <FarmDetailShowcase
-        locale={locale}
-        farm={farm}
-        photos={photos}
-        availability={availability}
-        reviewsData={reviewsData}
-      />
-      <div className="bg-[#faf6ee]">
-        <FarmEventsSection locale={locale} events={farmEvents} />
-      </div>
-    </>
+    <FarmDetailShowcase
+      locale={locale}
+      farm={farm}
+      photos={photos}
+      availability={availability}
+      reviewsData={reviewsData}
+      farmEvents={farmEvents}
+    />
   );
 }

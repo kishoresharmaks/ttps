@@ -1,7 +1,6 @@
 import { resolveLocale } from '@ttps/shared';
 import { HomeExperienceSwitcher } from '../../components/HomeExperienceSwitcher';
 import { ResolvedFeaturedFarm } from '../../components/LandingShowcase';
-import { HomeEventsShowcase } from '../../components/PublicEventsShowcase';
 import {
   fetchLiveDistricts,
   fetchPublicEvents,
@@ -65,27 +64,20 @@ export default async function LocalizedHomePage({
   }));
 
   return (
-    <>
-      <HomeExperienceSwitcher
-        locale={locale}
-        districts={districts}
-        featuredFarms={featuredFarms}
-        totalVerifiedFarms={featured.pagination.total ?? featuredFarms.length}
-      />
-      <div className="bg-[#faf6ee]">
-        <HomeEventsShowcase
-          locale={locale}
-          events={events}
-          districtId={selectedDistrictId}
-          districtLabel={
-            selectedDistrictObj
-              ? locale === 'ta'
-                ? selectedDistrictObj.nameTa
-                : selectedDistrictObj.nameEn
-              : null
-          }
-        />
-      </div>
-    </>
+    <HomeExperienceSwitcher
+      locale={locale}
+      districts={districts}
+      featuredFarms={featuredFarms}
+      totalVerifiedFarms={featured.pagination.total ?? featuredFarms.length}
+      events={events}
+      selectedDistrictId={selectedDistrictId}
+      selectedDistrictLabel={
+        selectedDistrictObj
+          ? locale === 'ta'
+            ? selectedDistrictObj.nameTa
+            : selectedDistrictObj.nameEn
+          : null
+      }
+    />
   );
 }

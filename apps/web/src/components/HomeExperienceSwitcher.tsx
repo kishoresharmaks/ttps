@@ -1,6 +1,6 @@
 'use client';
 
-import { SupportedLocale } from '@ttps/shared';
+import { FarmEventDto, SupportedLocale } from '@ttps/shared';
 import * as React from 'react';
 import {
   CUSTOMER_AUTH_EVENT,
@@ -12,6 +12,7 @@ import {
 } from '../lib/public-api';
 import { CustomerMarketplaceHub } from './CustomerMarketplaceHub';
 import { LandingShowcase, ResolvedFeaturedFarm } from './LandingShowcase';
+import { HomeEventsShowcase } from './PublicEventsShowcase';
 import { WebFooter } from './WebFooter';
 
 interface HomeExperienceSwitcherProps {
@@ -19,6 +20,9 @@ interface HomeExperienceSwitcherProps {
   districts: PublicDistrictItem[];
   featuredFarms: ResolvedFeaturedFarm[];
   totalVerifiedFarms: number;
+  events?: FarmEventDto[];
+  selectedDistrictId?: string;
+  selectedDistrictLabel?: string | null;
 }
 
 export function HomeExperienceSwitcher({
@@ -26,6 +30,9 @@ export function HomeExperienceSwitcher({
   districts,
   featuredFarms,
   totalVerifiedFarms,
+  events = [],
+  selectedDistrictId,
+  selectedDistrictLabel,
 }: HomeExperienceSwitcherProps) {
   const [customerUser, setCustomerUser] = React.useState<CustomerAuthMeResponse | null>(null);
 
@@ -61,14 +68,24 @@ export function HomeExperienceSwitcher({
 
   if (customerUser) {
     return (
-      <CustomerMarketplaceHub
-        locale={locale}
-        districts={districts}
-        featuredFarms={featuredFarms}
-        totalVerifiedFarms={totalVerifiedFarms}
-        customerUser={customerUser}
-        onSignedOut={() => setCustomerUser(null)}
-      />
+      <>
+        <CustomerMarketplaceHub
+          locale={locale}
+          districts={districts}
+          featuredFarms={featuredFarms}
+          totalVerifiedFarms={totalVerifiedFarms}
+          customerUser={customerUser}
+          onSignedOut={() => setCustomerUser(null)}
+        />
+        <div className="bg-[#faf6ee]">
+          <HomeEventsShowcase
+            locale={locale}
+            events={events}
+            districtId={selectedDistrictId}
+            districtLabel={selectedDistrictLabel}
+          />
+        </div>
+      </>
     );
   }
 
@@ -81,6 +98,14 @@ export function HomeExperienceSwitcher({
           featuredFarms={featuredFarms}
           totalVerifiedFarms={totalVerifiedFarms}
         />
+        <div className="bg-[#faf6ee]">
+          <HomeEventsShowcase
+            locale={locale}
+            events={events}
+            districtId={selectedDistrictId}
+            districtLabel={selectedDistrictLabel}
+          />
+        </div>
       </main>
       <WebFooter locale={locale} />
     </div>
