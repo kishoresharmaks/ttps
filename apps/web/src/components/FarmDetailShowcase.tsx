@@ -23,7 +23,6 @@ import {
   Utensils,
   X,
 } from 'lucide-react';
-import { MotionConfig } from 'motion/react';
 import Link from 'next/link';
 import * as React from 'react';
 import {
@@ -91,10 +90,57 @@ export function FarmDetailShowcase({
 
   const [activePhotoIndex, setActivePhotoIndex] = React.useState(0);
   const [lightboxOpen, setLightboxOpen] = React.useState(false);
+  const [lightboxMounted, setLightboxMounted] = React.useState(false);
+  const [activeSection, setActiveSection] = React.useState<'overview' | 'about' | 'reviews' | 'where'>('overview');
   const { savedFarms, toggleSavedFarm } = useSavedFarms();
   const saved = Boolean(savedFarms[farm.id]);
   const [showFullStory, setShowFullStory] = React.useState(false);
   const [copiedShare, setCopiedShare] = React.useState(false);
+
+  const openLightbox = React.useCallback((index?: number) => {
+    if (typeof index === 'number') setActivePhotoIndex(index);
+    setLightboxMounted(true);
+    window.requestAnimationFrame(() => setLightboxOpen(true));
+  }, []);
+
+  const closeLightbox = React.useCallback(() => {
+    setLightboxOpen(false);
+  }, []);
+
+  React.useEffect(() => {
+    if (lightboxOpen || !lightboxMounted) return;
+    const timer = window.setTimeout(() => setLightboxMounted(false), 180);
+    return () => window.clearTimeout(timer);
+  }, [lightboxOpen, lightboxMounted]);
+
+  React.useEffect(() => {
+    const ids: Array<'overview' | 'about' | 'reviews' | 'where'> = [
+      'overview',
+      'about',
+      'reviews',
+      'where',
+    ];
+    const elements = ids
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => Boolean(el));
+    if (elements.length === 0 || typeof IntersectionObserver === 'undefined') return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+        const top = visible[0]?.target?.id;
+        if (top && ids.includes(top as typeof ids[number])) {
+          setActiveSection(top as typeof ids[number]);
+        }
+      },
+      { rootMargin: '-120px 0px -55% 0px', threshold: [0.1, 0.35, 0.6] },
+    );
+
+    for (const el of elements) observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   function handleToggleSave() {
     toggleSavedFarm(farm.id);
@@ -109,7 +155,7 @@ export function FarmDetailShowcase({
   React.useEffect(() => {
     if (!lightboxOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setLightboxOpen(false);
+      if (event.key === 'Escape') closeLightbox();
       if (event.key === 'ArrowRight') {
         setActivePhotoIndex((i) => (i + 1) % heroPhotos.length);
       }
@@ -119,7 +165,7 @@ export function FarmDetailShowcase({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [lightboxOpen, heroPhotos.length]);
+  }, [lightboxOpen, heroPhotos.length, closeLightbox]);
 
   async function handleTopShare() {
     trackPublicAnalyticsEvent({
@@ -173,7 +219,6 @@ export function FarmDetailShowcase({
       : null;
 
   return (
-    <MotionConfig reducedMotion="user">
       <div className="min-h-screen bg-[#ffffff] text-[#222222] pb-16 md:pb-0">
         <CustomerHeader locale={locale} contextTitle={displayName} />
 
@@ -183,7 +228,7 @@ export function FarmDetailShowcase({
         <div className="mx-auto max-w-[1040px] px-5 pt-6 pb-4 sm:px-6">
           <Link
             href={`/${locale}/farms`}
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#717171] transition hover:text-[#222222]"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#717171] transition-[color,transform] duration-150 ease-[var(--ease-out)] hover:text-[#222222] active:scale-[0.97]"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>{t.web.discoverCta}</span>
@@ -211,7 +256,7 @@ export function FarmDetailShowcase({
               <button
                 type="button"
                 onClick={handleTopShare}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-[#222222] underline-offset-4 hover:bg-[#faf5ea] hover:underline"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-[#222222] underline-offset-4 transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] hover:bg-[#faf5ea] hover:underline active:scale-[0.97]"
               >
                 <Share2 className="h-3.5 w-3.5" />
                 <span>{copiedShare ? t.web.copiedNotice : t.web.shareAction}</span>
@@ -220,9 +265,13 @@ export function FarmDetailShowcase({
                 type="button"
                 onClick={handleToggleSave}
                 aria-pressed={saved}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-[#222222] underline-offset-4 hover:bg-[#faf5ea] hover:underline"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-[#222222] underline-offset-4 transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] hover:bg-[#faf5ea] hover:underline active:scale-[0.97]"
               >
-                <Heart className={`h-3.5 w-3.5 ${saved ? 'fill-[#e0740f] text-[#e0740f]' : ''}`} />
+                <Heart
+                  className={`h-3.5 w-3.5 transition-[color,fill,transform] duration-150 ease-[var(--ease-out)] ${
+                    saved ? 'fill-[#e0740f] text-[#e0740f]' : ''
+                  }`}
+                />
                 <span>{saved ? 'Saved' : 'Save'}</span>
               </button>
             </div>
@@ -233,48 +282,42 @@ export function FarmDetailShowcase({
             {heroPhotos.length === 1 ? (
               <button
                 type="button"
-                onClick={() => setLightboxOpen(true)}
+                onClick={() => openLightbox(0)}
                 className="group block w-full text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244B35]"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={heroPhotos[0]?.resolvedUrl || '/images/hero-village.jpg'}
                   alt={displayName}
-                  className="h-[280px] w-full object-cover transition-transform duration-500 group-hover:scale-[1.02] sm:h-[420px]"
+                  className="photo-tile-zoom h-[280px] w-full object-cover sm:h-[420px]"
                 />
               </button>
             ) : (
               <div className="grid grid-cols-1 gap-2 sm:h-[420px] sm:grid-cols-4 sm:grid-rows-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    setActivePhotoIndex(0);
-                    setLightboxOpen(true);
-                  }}
+                  onClick={() => openLightbox(0)}
                   className="group relative overflow-hidden sm:col-span-2 sm:row-span-2"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={heroPhotos[0]?.resolvedUrl || '/images/hero-village.jpg'}
                     alt={displayName}
-                    className="h-64 w-full object-cover transition-transform duration-500 group-hover:scale-105 sm:h-full"
+                    className="photo-tile-zoom h-64 w-full object-cover sm:h-full"
                   />
                 </button>
                 {heroPhotos.slice(1, 5).map((photo, idx) => (
                   <button
                     key={photo.id}
                     type="button"
-                    onClick={() => {
-                      setActivePhotoIndex(idx + 1);
-                      setLightboxOpen(true);
-                    }}
+                    onClick={() => openLightbox(idx + 1)}
                     className="group relative hidden overflow-hidden sm:block"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={photo.resolvedUrl}
                       alt={`${displayName} ${idx + 2}`}
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      className="photo-tile-zoom h-full w-full object-cover"
                     />
                   </button>
                 ))}
@@ -283,8 +326,8 @@ export function FarmDetailShowcase({
 
             <button
               type="button"
-              onClick={() => setLightboxOpen(true)}
-              className="absolute right-4 bottom-4 inline-flex items-center gap-1.5 rounded-full border border-[#222222]/15 bg-white/95 px-3.5 py-1.5 text-xs font-semibold text-[#222222] shadow-sm transition hover:bg-white"
+              onClick={() => openLightbox()}
+              className="absolute right-4 bottom-4 inline-flex items-center gap-1.5 rounded-full border border-[#222222]/15 bg-white/95 px-3.5 py-1.5 text-xs font-semibold text-[#222222] shadow-sm transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-white active:scale-[0.97]"
             >
               <Images className="h-3.5 w-3.5 text-[#244B35]" />
               <span className="tabular-nums">
@@ -321,36 +364,48 @@ export function FarmDetailShowcase({
         >
           <div className="mx-auto flex max-w-[1040px] items-center justify-between gap-4 px-4 sm:px-6">
             <div className="flex items-center gap-4 overflow-x-auto text-xs font-semibold sm:gap-6 sm:text-sm [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {[
-                { href: '#overview', label: 'Overview', active: true },
-                { href: '#about', label: 'About', desktopLabel: 'About this farm' },
-                { href: '#reviews', label: `Reviews (${reviewsData.total})` },
-                { href: '#where', label: 'Location', desktopLabel: "Where you'll be" },
-              ].map((tab) => (
-                <a
-                  key={tab.href}
-                  href={tab.href}
-                  className={`whitespace-nowrap border-b-2 py-3 sm:py-3.5 transition ${
-                    tab.active
-                      ? 'border-[#222222] text-[#222222]'
-                      : 'border-transparent text-[#717171] hover:text-[#222222]'
-                  }`}
-                >
-                  {tab.desktopLabel ? (
-                    <>
-                      <span className="sm:hidden">{tab.label}</span>
-                      <span className="hidden sm:inline">{tab.desktopLabel}</span>
-                    </>
-                  ) : (
-                    tab.label
-                  )}
-                </a>
-              ))}
+              {(
+                [
+                  { id: 'overview', href: '#overview', label: 'Overview' },
+                  { id: 'about', href: '#about', label: 'About', desktopLabel: 'About this farm' },
+                  { id: 'reviews', href: '#reviews', label: `Reviews (${reviewsData.total})` },
+                  { id: 'where', href: '#where', label: 'Location', desktopLabel: "Where you'll be" },
+                ] as Array<{
+                  id: 'overview' | 'about' | 'reviews' | 'where';
+                  href: string;
+                  label: string;
+                  desktopLabel?: string;
+                }>
+              ).map((tab) => {
+                const isActive = activeSection === tab.id;
+                return (
+                  <a
+                    key={tab.href}
+                    href={tab.href}
+                    aria-current={isActive ? 'location' : undefined}
+                    onClick={() => setActiveSection(tab.id)}
+                    className={`whitespace-nowrap border-b-2 py-3 sm:py-3.5 transition-[color,border-color] duration-150 ease-[var(--ease-out)] ${
+                      isActive
+                        ? 'border-[#222222] text-[#222222]'
+                        : 'border-transparent text-[#717171] hover:text-[#222222]'
+                    }`}
+                  >
+                    {tab.desktopLabel ? (
+                      <>
+                        <span className="sm:hidden">{tab.label}</span>
+                        <span className="hidden sm:inline">{tab.desktopLabel}</span>
+                      </>
+                    ) : (
+                      tab.label
+                    )}
+                  </a>
+                );
+              })}
             </div>
 
             <a
               href="#booking-sidebar"
-              className="hidden shrink-0 rounded-full bg-[#e0740f] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#c8640a] sm:inline-flex"
+              className="hidden shrink-0 rounded-full bg-[#e0740f] px-4 py-1.5 text-xs font-semibold text-white transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-[#c8640a] active:scale-[0.97] sm:inline-flex"
             >
               Check availability
             </a>
@@ -681,23 +736,25 @@ export function FarmDetailShowcase({
         <CustomerMobileBottomBar locale={locale} />
 
         {/* Lightbox Photo Gallery Modal */}
-        {lightboxOpen && (
+        {lightboxMounted && (
           <div
             role="dialog"
             aria-modal="true"
+            aria-hidden={!lightboxOpen}
             aria-label={`${displayName} photo gallery`}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/88 p-4 backdrop-blur-sm"
-            onClick={() => setLightboxOpen(false)}
+            data-open={lightboxOpen ? 'true' : 'false'}
+            className="lightbox-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/88 p-4 backdrop-blur-sm"
+            onClick={closeLightbox}
           >
             <div
-              className="relative flex w-full max-w-4xl flex-col items-center gap-4"
+              className="lightbox-panel relative flex w-full max-w-4xl flex-col items-center gap-4"
               onClick={(e) => e.stopPropagation()}
             >
               <button
                 type="button"
-                onClick={() => setLightboxOpen(false)}
+                onClick={closeLightbox}
                 aria-label="Close gallery"
-                className="absolute -top-12 right-0 flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white hover:bg-white/20"
+                className="absolute -top-12 right-0 flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-white/20 active:scale-[0.97]"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -717,7 +774,7 @@ export function FarmDetailShowcase({
                         setActivePhotoIndex((i) => (i - 1 + heroPhotos.length) % heroPhotos.length)
                       }
                       aria-label="Previous photo"
-                      className="absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
+                      className="absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 text-white transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-black/80 active:scale-[0.97]"
                     >
                       <ChevronLeft className="h-5 w-5" />
                     </button>
@@ -725,7 +782,7 @@ export function FarmDetailShowcase({
                       type="button"
                       onClick={() => setActivePhotoIndex((i) => (i + 1) % heroPhotos.length)}
                       aria-label="Next photo"
-                      className="absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
+                      className="absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 text-white transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-black/80 active:scale-[0.97]"
                     >
                       <ChevronRight className="h-5 w-5" />
                     </button>
@@ -740,6 +797,5 @@ export function FarmDetailShowcase({
           </div>
         )}
       </div>
-    </MotionConfig>
   );
 }

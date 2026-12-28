@@ -147,34 +147,50 @@ export function PublicBookingPanel({
     };
   }, []);
 
+  const draftHydratedRef = useRef(false);
+
   useEffect(() => {
-    try {
-      const raw = window.sessionStorage.getItem(draftStorageKey);
-      if (!raw) return;
-      const draft = JSON.parse(raw) as {
-        selectedExpId?: string;
-        selectedSlotId?: string;
-        guestCount?: number;
-        guestNotes?: string;
-      };
-      if (draft.selectedExpId && experiences.some((e) => e.id === draft.selectedExpId)) {
-        setSelectedExpId(draft.selectedExpId);
+    const timer = window.setTimeout(() => {
+      try {
+        const raw = window.sessionStorage.getItem(draftStorageKey);
+        if (raw) {
+          const draft = JSON.parse(raw) as {
+            selectedExpId?: string;
+            selectedSlotId?: string;
+            guestCount?: number;
+            guestNotes?: string;
+          };
+          if (draft.selectedExpId && experiences.some((e) => e.id === draft.selectedExpId)) {
+            setSelectedExpId(draft.selectedExpId);
+          }
+          if (
+            draft.selectedSlotId &&
+            slots.some((s) => s.id === draft.selectedSlotId && isSlotBookable(s))
+          ) {
+            setSelectedSlotId(draft.selectedSlotId);
+          }
+          if (
+            typeof draft.guestCount === 'number' &&
+            Number.isFinite(draft.guestCount) &&
+            draft.guestCount >= 1
+          ) {
+            setGuestCount(draft.guestCount);
+          }
+          if (typeof draft.guestNotes === 'string') {
+            setGuestNotes(draft.guestNotes);
+          }
+        }
+      } catch {
+        // Ignore malformed draft data
+      } finally {
+        draftHydratedRef.current = true;
       }
-      if (draft.selectedSlotId && slots.some((s) => s.id === draft.selectedSlotId && isSlotBookable(s))) {
-        setSelectedSlotId(draft.selectedSlotId);
-      }
-      if (typeof draft.guestCount === 'number' && Number.isFinite(draft.guestCount) && draft.guestCount >= 1) {
-        setGuestCount(draft.guestCount);
-      }
-      if (typeof draft.guestNotes === 'string') {
-        setGuestNotes(draft.guestNotes);
-      }
-    } catch {
-      // Ignore malformed draft data
-    }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [draftStorageKey, experiences, slots]);
 
   useEffect(() => {
+    if (!draftHydratedRef.current) return;
     try {
       window.sessionStorage.setItem(
         draftStorageKey,
@@ -601,22 +617,36 @@ export function PublicBookingPanel({
                 const lockedByDate = Boolean(slot.bookedOnDate);
                 const completedByDate = Boolean(slot.completedOnDate);
 
+                const disabledReason = completedByDate
+                  ? 'visit completed'
+                  : lockedByDate
+                    ? 'already booked for another group on this date'
+                    : slot.status === 'FULL' || slot.remainingSeats <= 0
+                      ? 'slot is full'
+                      : null;
+
                 return (
                   <button
                     key={slot.id}
                     type="button"
                     disabled={!bookable}
+                    aria-label={
+                      disabledReason
+                        ? `${slot.slotDate.slice(0, 10)} ${slot.startTime} to ${slot.endTime}, unavailable: ${disabledReason}`
+                        : `${slot.slotDate.slice(0, 10)} ${slot.startTime} to ${slot.endTime}, available, ${slot.remainingSeats} max guests`
+                    }
+                    title={disabledReason ? `Unavailable: ${disabledReason}` : undefined}
                     onClick={() => {
                       if (!bookable) return;
                       setSelectedSlotId(slot.id);
                       setErrorMsg(null);
                     }}
-                    className={`flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg border px-2.5 text-left text-xs transition ${
+                    className={`flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg border px-2.5 text-left text-xs transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] ${
                       !bookable
-                        ? 'cursor-not-allowed border-[#ececec] bg-[#f7f7f7] text-[#8c8c8c]'
+                        ? 'cursor-not-allowed border-[#e5e5e5] bg-[#f7f7f7] text-[#666666] active:scale-100'
                         : selected
-                          ? 'border-[#244B35] bg-[#eef3e8] font-semibold text-[#244B35]'
-                          : 'border-[#ece3d0] bg-white text-[#222222] hover:bg-[#faf5ea]'
+                          ? 'border-[#244B35] bg-[#eef3e8] font-semibold text-[#244B35] active:scale-[0.98]'
+                          : 'border-[#ece3d0] bg-white text-[#222222] hover:bg-[#faf5ea] active:scale-[0.98]'
                     }`}
                   >
                     <span className="tabular-nums">
@@ -663,7 +693,7 @@ export function PublicBookingPanel({
               type="button"
               aria-label="Decrease guests"
               onClick={() => setGuestCount(Math.max(minGuests, effectiveGuestCount - 1))}
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-[#d4cdc0] bg-white text-[#222222] hover:bg-[#faf5ea]"
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-[#d4cdc0] bg-white text-[#222222] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-[#faf5ea] active:scale-[0.95]"
             >
               <Minus className="h-3.5 w-3.5" />
             </button>
@@ -671,7 +701,7 @@ export function PublicBookingPanel({
               type="button"
               aria-label="Increase guests"
               onClick={() => setGuestCount(Math.min(maxGuests, effectiveGuestCount + 1))}
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-[#d4cdc0] bg-white text-[#222222] hover:bg-[#faf5ea]"
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-[#d4cdc0] bg-white text-[#222222] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-[#faf5ea] active:scale-[0.95]"
             >
               <Plus className="h-3.5 w-3.5" />
             </button>
@@ -711,7 +741,7 @@ export function PublicBookingPanel({
                 setErrorMsg(null);
                 setShowAuthStep(true);
               }}
-              className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full bg-[#e0740f] px-6 text-sm font-semibold text-white shadow-sm transition hover:bg-[#c8640a] disabled:opacity-50"
+              className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full bg-[#e0740f] px-6 text-sm font-semibold text-white shadow-sm transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-[#c8640a] active:scale-[0.97] disabled:opacity-50 disabled:active:scale-100"
             >
               <span className="tabular-nums">
                 Continue to Reserve ({formatInr(totalPayablePaise)})
@@ -719,7 +749,7 @@ export function PublicBookingPanel({
               <ArrowRight className="h-4 w-4" />
             </button>
           ) : (
-            <div className="rounded-2xl border border-[#ece3d0] bg-[#faf5ea] p-4 space-y-3">
+            <div className="auth-reveal rounded-2xl border border-[#ece3d0] bg-[#faf5ea] p-4 space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="space-y-0.5">
                   <p className="text-xs font-bold text-[#4b2e13]">
@@ -734,7 +764,7 @@ export function PublicBookingPanel({
                 <button
                   type="button"
                   onClick={() => setShowAuthStep(false)}
-                  className="shrink-0 text-[11px] font-semibold text-[#717171] hover:text-[#222222]"
+                  className="shrink-0 text-[11px] font-semibold text-[#717171] transition-[color,transform] duration-150 ease-[var(--ease-out)] hover:text-[#222222] active:scale-[0.97]"
                 >
                   Change
                 </button>
@@ -765,7 +795,7 @@ export function PublicBookingPanel({
                     key={method}
                     type="button"
                     onClick={() => setSelectedProvider(method)}
-                    className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+                    className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] ${
                       activeProvider === method
                         ? 'border-[#244B35] bg-[#244B35] text-white'
                         : 'border-[#dfd8c8] bg-white text-[#222222] hover:bg-[#faf5ea]'
@@ -807,7 +837,7 @@ export function PublicBookingPanel({
           <button
             type="submit"
             disabled={busy || !selectedSlot || !isSlotBookable(selectedSlot) || !activeProvider}
-            className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full bg-[#e0740f] px-6 text-sm font-semibold text-white shadow-sm transition hover:bg-[#c8640a] disabled:opacity-50"
+            className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full bg-[#e0740f] px-6 text-sm font-semibold text-white shadow-sm transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-[#c8640a] active:scale-[0.97] disabled:opacity-50 disabled:active:scale-100"
           >
             <span className="tabular-nums">
               {activeProvider === 'OFFLINE'
