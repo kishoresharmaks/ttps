@@ -13,7 +13,8 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "http://10.0.2.2:4000",
         "EXPO_PUBLIC_WEB_URL": "http://10.0.2.2:3000"
-      }
+      },
+      "channel": "development"
     },
     "preview": {
       "distribution": "internal",
@@ -23,7 +24,8 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://thatha-prod.thathathotam.com",
         "EXPO_PUBLIC_WEB_URL": "https://thathathotam.com"
-      }
+      },
+      "channel": "preview"
     },
     "production-apk": {
       "distribution": "internal",
@@ -33,7 +35,8 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://thatha-prod.thathathotam.com",
         "EXPO_PUBLIC_WEB_URL": "https://thathathotam.com"
-      }
+      },
+      "channel": "production-apk"
     },
     "production": {
       "distribution": "store",
@@ -43,7 +46,8 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://thatha-prod.thathathotam.com",
         "EXPO_PUBLIC_WEB_URL": "https://thathathotam.com"
-      }
+      },
+      "channel": "production"
     }
   }
 }
