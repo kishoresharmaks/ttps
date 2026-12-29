@@ -6,13 +6,15 @@ import {
   pickBilingualText,
 } from '@ttps/shared';
 import * as Clipboard from 'expo-clipboard';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Animated,
   Dimensions,
   Linking,
   Modal,
   NativeScrollEvent,
   NativeSyntheticEvent,
+  Platform,
   Pressable,
   ScrollView,
   Share,
@@ -23,7 +25,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FarmImage } from '../components/FarmImage';
-import { AppButton, AppIcon, AppText, ErrorState, LoadingView } from '../components/ui';
+import { AppIcon, ErrorState, LoadingView } from '../components/ui';
 import {
   MobileCommercialTerms,
   MobileExperienceItem,
@@ -40,7 +42,6 @@ import {
   resolveMobileMediaUrl,
   trackMobileEvent,
 } from '../mobile-api';
-import { colors, radius, sizes, spacing } from '../theme';
 
 export interface FarmDetailsScreenProps {
   slug: string;
@@ -48,6 +49,15 @@ export interface FarmDetailsScreenProps {
   onBack: () => void;
   onBookExperience: (experienceId?: string) => void;
 }
+
+const FOREST_GREEN = '#244B35';
+const FOREST_SOFT = '#EBF2ED';
+const CANVAS_WHITE = '#FFFFFF';
+const CREAM_SOFT = '#FAF6EE';
+const CREAM_BORDER = '#EDE4D3';
+const TEXT_PRIMARY = '#18241C';
+const TEXT_SECONDARY = '#5C6760';
+const HAIRLINE = '#EFECE6';
 
 function isSafeWebsiteUrl(rawUrl: string | null | undefined): string | null {
   if (!rawUrl) return null;
@@ -57,6 +67,51 @@ function isSafeWebsiteUrl(rawUrl: string | null | undefined): string | null {
   } catch {
     return null;
   }
+}
+
+function SpringButton({
+  children,
+  onPress,
+  style,
+  accessibilityLabel,
+}: {
+  children: React.ReactNode;
+  onPress: () => void;
+  style?: object | Array<object | undefined>;
+  accessibilityLabel?: string;
+}) {
+  const scale = useRef(new Animated.Value(1)).current;
+
+  const onPressIn = () => {
+    Animated.spring(scale, {
+      toValue: 0.96,
+      speed: 42,
+      bounciness: 0,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const onPressOut = () => {
+    Animated.spring(scale, {
+      toValue: 1,
+      damping: 24,
+      stiffness: 320,
+      mass: 0.8,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  return (
+    <Pressable
+      onPress={onPress}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+    >
+      <Animated.View style={[style, { transform: [{ scale }] }]}>{children}</Animated.View>
+    </Pressable>
+  );
 }
 
 export function FarmDetailsScreen({
@@ -81,6 +136,7 @@ export function FarmDetailsScreen({
   const [selectedEvent, setSelectedEvent] = useState<FarmEventDto | null>(null);
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
   const [viewerOpen, setViewerOpen] = useState(false);
+  const [showFullAbout, setShowFullAbout] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copiedMsg, setCopiedMsg] = useState<string | null>(null);
@@ -121,7 +177,8 @@ export function FarmDetailsScreen({
   async function handleCopyUrl(currentFarm: MobileFarmDetail) {
     const url = `${getMobileWebBaseUrl()}/${locale}/farms/${encodeURIComponent(currentFarm.slug)}`;
     await Clipboard.setStringAsync(url).catch(() => {});
-    setCopiedMsg(locale === 'ta' ? 'இணைப்பு நகலெடுக்கப்பட்டது' : 'Link copied to share');
+    setCopiedMsg(locale === 'ta' ? 'இணைப்பு நகலெடுக்கப்பட்டது' : 'Link copied');
+    setTimeout(() => setCopiedMsg(null), 2200);
   }
 
   async function handleShare(currentFarm: MobileFarmDetail) {
@@ -157,20 +214,17 @@ export function FarmDetailsScreen({
     return (
       <View style={styles.root}>
         <StatusBar barStyle="dark-content" />
-        <View style={[styles.heroControls, { top: Math.max(insets.top, 12) }]}>
-          <Pressable
-            onPress={onBack}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            style={styles.circleGlassBtn}
-          >
+        <View style={[styles.floatingTopBar, { top: Math.max(insets.top, 12) }]}>
+          <SpringButton onPress={onBack} accessibilityLabel="Back" style={styles.glassCircleBtn}>
             <View style={styles.flipIcon}>
-              <AppIcon name="chevron-right" size={20} color="#133822" strokeWidth={2.5} />
+              <AppIcon name="chevron-right" size={20} color={TEXT_PRIMARY} strokeWidth={2.5} />
             </View>
-          </Pressable>
+          </SpringButton>
         </View>
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-          <LoadingView message={locale === 'ta' ? 'பண்ணை விவரங்களைத் திறக்கிறது...' : 'Loading farm story...'} />
+        <View style={styles.centerState}>
+          <LoadingView
+            message={locale === 'ta' ? 'பண்ணை விவரங்களைத் திறக்கிறது...' : 'Loading farm story...'}
+          />
         </View>
       </View>
     );
@@ -180,36 +234,56 @@ export function FarmDetailsScreen({
     return (
       <View style={styles.root}>
         <StatusBar barStyle="dark-content" />
-        <View style={[styles.heroControls, { top: Math.max(insets.top, 12) }]}>
-          <Pressable
-            onPress={onBack}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            style={styles.circleGlassBtn}
-          >
+        <View style={[styles.floatingTopBar, { top: Math.max(insets.top, 12) }]}>
+          <SpringButton onPress={onBack} accessibilityLabel="Back" style={styles.glassCircleBtn}>
             <View style={styles.flipIcon}>
-              <AppIcon name="chevron-right" size={20} color="#133822" strokeWidth={2.5} />
+              <AppIcon name="chevron-right" size={20} color={TEXT_PRIMARY} strokeWidth={2.5} />
             </View>
-          </Pressable>
+          </SpringButton>
         </View>
-        <View style={{ flex: 1, justifyContent: 'center', padding: 24 }}>
-          <ErrorState message={error ?? 'Unable to load farm details'} onRetry={() => void loadFarm()} />
+        <View style={styles.centerState}>
+          <ErrorState
+            message={error ?? 'Unable to load farm details'}
+            onRetry={() => void loadFarm()}
+          />
         </View>
       </View>
     );
   }
+
+  const farmName = pickBilingualText({ en: farm.name, ta: farm.nameTa }, locale);
+  const districtName = pickBilingualText(
+    { en: farm.district.nameEn, ta: farm.district.nameTa },
+    locale,
+  );
+  const locationLine = [farm.villageArea, farm.city, farm.taluk, districtName, farm.pincode]
+    .filter(Boolean)
+    .join(', ');
+  const hostName =
+    farm.partnerType === 'INDEPENDENT' && farm.partnerBrandName
+      ? farm.partnerBrandName
+      : farm.farmerDisplayName || farmName;
+  const hostInitial = hostName.slice(0, 1).toUpperCase();
+  const descriptionText =
+    pickBilingualText({ en: farm.description, ta: farm.descriptionTa }, locale) ||
+    t.mobile.subtitle;
+  const storyText =
+    farm.story || farm.storyTa
+      ? pickBilingualText({ en: farm.story, ta: farm.storyTa }, locale)
+      : '';
+  const safePartnerWebsite = isSafeWebsiteUrl(farm.partnerProfile?.websiteUrl);
 
   return (
     <View style={styles.root}>
       <StatusBar barStyle="dark-content" />
 
       <ScrollView
-        style={styles.screen}
-        contentContainerStyle={{ paddingBottom: Math.max(bottomBarHeight + 24, 36) }}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: Math.max(bottomBarHeight + 24, 40) }}
       >
-        {/* Full-bleed Bright Photo Gallery (no top shade) */}
+        {/* Full-Bleed Swipeable Photo Gallery */}
         <View style={styles.heroWrap}>
-          {farm && farm.media.length > 0 ? (
+          {farm.media.length > 0 ? (
             <ScrollView
               horizontal
               pagingEnabled
@@ -224,586 +298,552 @@ export function FarmDetailsScreen({
                     setViewerOpen(true);
                   }}
                   accessibilityRole="button"
-                  accessibilityLabel={`View photo ${index + 1} full screen`}
+                  accessibilityLabel={`View photo ${index + 1}`}
                   style={{ width: windowWidth }}
                 >
                   <FarmImage
                     url={photo.url}
-                    fallbackTitle={`${farm.name} photo ${index + 1}`}
-                    height={360}
+                    fallbackTitle={`${farmName} photo ${index + 1}`}
+                    height={330}
                     borderRadius={0}
                   />
                 </Pressable>
               ))}
             </ScrollView>
           ) : (
-            <FarmImage
-              url={null}
-              fallbackTitle={farm?.name ?? 'Tamil Nadu Farm'}
-              height={320}
-              borderRadius={0}
-            />
+            <FarmImage url={null} fallbackTitle={farmName} height={290} borderRadius={0} />
           )}
 
-          {/* Floating Back Control Only — Clean & Unobstructed */}
-          <View style={[styles.heroControls, { top: Math.max(insets.top, 12) }]}>
-            <Pressable
-              onPress={onBack}
-              accessibilityRole="button"
-              accessibilityLabel="Back"
-              style={styles.circleGlassBtn}
-            >
+          {/* Floating Glass Top Controls */}
+          <View style={[styles.floatingTopBar, { top: Math.max(insets.top, 12) }]}>
+            <SpringButton onPress={onBack} accessibilityLabel="Back" style={styles.glassCircleBtn}>
               <View style={styles.flipIcon}>
-                <AppIcon name="chevron-right" size={20} color="#133822" strokeWidth={2.5} />
+                <AppIcon name="chevron-right" size={20} color={TEXT_PRIMARY} strokeWidth={2.5} />
               </View>
-            </Pressable>
+            </SpringButton>
+
+            <SpringButton
+              onPress={() => void handleShare(farm)}
+              accessibilityLabel="Share farm"
+              style={styles.glassCircleBtn}
+            >
+              <AppIcon name="arrow-right" size={17} color={TEXT_PRIMARY} strokeWidth={2.2} />
+            </SpringButton>
           </View>
 
-          {farm && farm.media.length > 1 ? (
-            <View style={styles.photoFooterRow} pointerEvents="none">
-              <View style={styles.dotsRow}>
-                {farm.media.map((photo, idx) => (
-                  <View
-                    key={photo.id}
-                    style={[
-                      styles.photoDot,
-                      idx === activePhotoIndex ? styles.photoDotActive : undefined,
-                    ]}
-                  />
-                ))}
-              </View>
-              <View style={styles.photoCounterPill}>
-                <Text style={styles.photoCounterText}>
-                  {Math.min(activePhotoIndex + 1, farm.media.length)} / {farm.media.length}
-                </Text>
-              </View>
+          {farm.media.length > 0 ? (
+            <View style={styles.counterPill} pointerEvents="none">
+              <Text style={styles.counterPillText}>
+                {Math.min(activePhotoIndex + 1, farm.media.length)} / {farm.media.length}
+              </Text>
             </View>
           ) : null}
         </View>
 
-        {/* Curved Warm Alabaster Sheet */}
-        <View style={styles.sheet}>
-          {loading ? <LoadingView message="Loading this farm..." /> : null}
-          {!loading && error ? <ErrorState message={error} onRetry={() => void loadFarm()} /> : null}
+        {/* Crisp Pure-White Editorial Stack */}
+        <View style={styles.body}>
+          {/* Photo Transparency Strip when < 4 photos */}
+          {farm.media.length < 4 ? (
+            <View style={styles.photoNoticeStrip}>
+              <Text style={styles.photoNoticeText}>
+                {farm.media.length}{' '}
+                {locale === 'ta'
+                  ? 'சரிபார்க்கப்பட்ட புகைப்படம் உள்ளது. கூடுதல் புகைப்படங்களுக்கு விவசாயியைத் தொடர்பு கொள்ளவும்.'
+                  : 'verified photo uploaded so far. Ask the host on WhatsApp/Call for entrance, stay, dining & restroom views.'}
+              </Text>
+            </View>
+          ) : null}
 
-          {!loading && !error && farm ? (
+          {/* Badges + Title + Location */}
+          <View style={styles.section}>
+            <View style={styles.badgeRow}>
+              <View style={styles.verifiedBadge}>
+                <AppIcon name="shield-check" size={12} color={FOREST_GREEN} strokeWidth={2.5} />
+                <Text style={styles.verifiedBadgeText}>
+                  {locale === 'ta' ? 'சரிபார்க்கப்பட்டது' : 'TTPS Verified'}
+                </Text>
+              </View>
+              {farm.category ? (
+                <View style={styles.neutralBadge}>
+                  <Text style={styles.neutralBadgeText}>
+                    {pickBilingualText(
+                      { en: farm.category.labelEn, ta: farm.category.labelTa },
+                      locale,
+                    )}
+                  </Text>
+                </View>
+              ) : null}
+              {farm.partnerType === 'INDEPENDENT' && farm.partnerBrandName ? (
+                <View style={styles.neutralBadge}>
+                  <Text style={styles.neutralBadgeText}>{farm.partnerBrandName}</Text>
+                </View>
+              ) : null}
+            </View>
+
+            <Text style={styles.farmTitle}>{farmName}</Text>
+
+            <View style={styles.locRow}>
+              <AppIcon name="map-pin" size={14} color={FOREST_GREEN} strokeWidth={2.2} />
+              <Text style={styles.locText}>{locationLine}</Text>
+            </View>
+          </View>
+
+          <View style={styles.divider} />
+
+          {/* Host Row */}
+          <View style={styles.hostRow}>
+            <View style={styles.hostAvatar}>
+              <Text style={styles.hostAvatarText}>{hostInitial}</Text>
+            </View>
+            <View style={styles.flexOne}>
+              <Text style={styles.hostName}>
+                {locale === 'ta' ? `விருந்தோம்பல்: ${hostName}` : `Hosted by ${hostName}`}
+              </Text>
+              <Text style={styles.hostSub}>
+                {districtName}
+                {farm.approvedCapacity !== null
+                  ? locale === 'ta'
+                    ? ` · ${farm.approvedCapacity} விருந்தினர் வரை`
+                    : ` · Up to ${farm.approvedCapacity} guests`
+                  : ''}
+                {reviewsData.averageRating !== null
+                  ? ` · ★ ${reviewsData.averageRating}`
+                  : ''}
+              </Text>
+            </View>
+          </View>
+
+          {/* Private Single-Group / Per-Guest Notice */}
+          <View style={styles.noticeCard}>
+            <Text style={styles.noticeTitle}>
+              {locale === 'ta'
+                ? 'தனிக் குழு முன்பதிவு · நபர் வாரியான கட்டணம்'
+                : 'Private single-group booking · Priced per guest'}
+            </Text>
+            <Text style={styles.noticeBody}>
+              {experiences.length > 0
+                ? locale === 'ta'
+                  ? 'முன்பதிவு செய்த தேதியில் உங்கள் குழுவிற்கு மட்டுமே பண்ணை ஒதுக்கப்படும். கட்டணம் விருந்தினர் எண்ணிக்கைப்படி கணக்கிடப்படும்.'
+                  : 'Only your group visits the farm on your booked date (no shared groups). Total tariff is calculated per guest based on headcount.'
+                : t.web.capacityNotice}
+            </Text>
+          </View>
+
+          <View style={styles.divider} />
+
+          {/* About This Farm */}
+          <View style={styles.section}>
+            <Text style={styles.sectionHeading}>
+              {locale === 'ta' ? 'இந்தப் பண்ணையைப் பற்றி' : 'About this farm'}
+            </Text>
+            <Text
+              style={styles.bodyCopy}
+              numberOfLines={showFullAbout ? undefined : 4}
+            >
+              {descriptionText}
+              {storyText ? `\n\n${storyText}` : ''}
+            </Text>
+            {descriptionText.length > 160 || storyText.length > 0 ? (
+              <Pressable onPress={() => setShowFullAbout((p) => !p)} hitSlop={8}>
+                <Text style={styles.readMoreText}>
+                  {showFullAbout
+                    ? locale === 'ta'
+                      ? 'சுருக்குக'
+                      : 'Show less'
+                    : locale === 'ta'
+                      ? 'மேலும் படிக்க'
+                      : 'Show more'}
+                </Text>
+              </Pressable>
+            ) : null}
+
+            {safePartnerWebsite ? (
+              <SpringButton
+                onPress={() => void Linking.openURL(safePartnerWebsite)}
+                style={styles.outlineActionBtn}
+              >
+                <Text style={styles.outlineActionBtnText}>
+                  {locale === 'ta' ? 'பங்குதாரர் இணையதளம்' : 'Visit Partner Website'}
+                </Text>
+              </SpringButton>
+            ) : null}
+          </View>
+
+          {/* Experiences */}
+          {experiences.length > 0 ? (
             <>
-              {/* Badges */}
-              <View style={styles.badgeRow}>
-                <View style={styles.verifiedBadge}>
-                  <AppIcon
-                    name="shield-check"
-                    size={13}
-                    color={colors.deepHarvestGreen}
-                    strokeWidth={2.3}
-                  />
-                  <AppText variant="caption" color="deepHarvestGreen">
-                    {locale === 'ta' ? 'சரிபார்க்கப்பட்டது' : 'Verified Farm'}
-                  </AppText>
-                </View>
-
-                {farm.category ? (
-                  <View style={styles.softBadge}>
-                    <AppText variant="caption" color="deepHarvestGreen">
-                      {pickBilingualText(
-                        { en: farm.category.labelEn, ta: farm.category.labelTa },
-                        locale,
-                      )}
-                    </AppText>
-                  </View>
-                ) : null}
-
-                {farm.partnerType === 'INDEPENDENT' ? (
-                  <View style={styles.accentBadge}>
-                    <AppText variant="caption" color="terracottaAccent">
-                      {farm.partnerProfile?.businessBrandName ||
-                        farm.partnerBrandName ||
-                        'Independent Partner'}
-                    </AppText>
-                  </View>
-                ) : farm.partnerType === 'FRANCHISE' ? (
-                  <View style={styles.accentBadge}>
-                    <AppText variant="caption" color="terracottaAccent">
-                      {farm.partnerBrandName || 'TTPS Franchise'}
-                    </AppText>
-                  </View>
-                ) : null}
-              </View>
-
-              {/* Title & Location */}
-              <View style={styles.titleBlock}>
-                <AppText variant="h1" color="deepHarvestGreen" style={styles.farmTitle}>
-                  {pickBilingualText({ en: farm.name, ta: farm.nameTa }, locale)}
-                </AppText>
-
-                <View style={styles.inlineIconRow}>
-                  <AppIcon
-                    name="map-pin"
-                    size={15}
-                    color={colors.terracottaAccent}
-                    strokeWidth={2.2}
-                  />
-                  <AppText variant="bodySmall" color="textSecondary" style={styles.flexOne}>
-                    {[
-                      farm.villageArea,
-                      farm.city,
-                      farm.taluk,
-                      pickBilingualText(
-                        { en: farm.district.nameEn, ta: farm.district.nameTa },
-                        locale,
-                      ),
-                      farm.pincode,
-                    ]
-                      .filter(Boolean)
-                      .join(', ')}
-                  </AppText>
-                </View>
-
-                {farm.farmerDisplayName ? (
-                  <View style={styles.hostRow}>
-                    <View style={styles.hostAvatar}>
-                      <AppIcon name="user" size={14} color={colors.deepHarvestGreen} strokeWidth={2.2} />
+              <View style={styles.divider} />
+              <View style={styles.section}>
+                <Text style={styles.sectionHeading}>
+                  {locale === 'ta' ? 'அனுபவங்களைத் தேர்வு செய்க' : 'Choose your experience'}
+                </Text>
+                {experiences.map((exp) => (
+                  <SpringButton
+                    key={exp.id}
+                    onPress={() => onBookExperience(exp.id)}
+                    style={styles.expCard}
+                  >
+                    <View style={styles.expTopRow}>
+                      <Text style={styles.expTitle} numberOfLines={2}>
+                        {pickBilingualText({ en: exp.titleEn, ta: exp.titleTa }, locale)}
+                      </Text>
+                      <Text style={styles.expPrice}>
+                        ₹{(exp.pricePerPersonPaise / 100).toFixed(0)}
+                      </Text>
                     </View>
-                    <AppText variant="bodySmall" color="textPrimary">
-                      {locale === 'ta'
-                        ? `விருந்தோம்பல்: ${farm.farmerDisplayName}`
-                        : `Hosted warmly by ${farm.farmerDisplayName}`}
-                    </AppText>
-                  </View>
-                ) : null}
-              </View>
-
-              {/* Story & About */}
-              <View style={styles.sectionBlock}>
-                <AppText variant="body" color="textPrimary" style={styles.bodyCopy}>
-                  {pickBilingualText({ en: farm.description, ta: farm.descriptionTa }, locale) ||
-                    t.mobile.subtitle}
-                </AppText>
-
-                {farm.story || farm.storyTa ? (
-                  <View style={styles.storyQuoteCard}>
-                    <AppIcon name="leaf" size={16} color={colors.deepHarvestGreen} strokeWidth={2} />
-                    <AppText variant="bodySmall" color="textSecondary" style={styles.storyQuoteText}>
-                      {pickBilingualText({ en: farm.story, ta: farm.storyTa }, locale)}
-                    </AppText>
-                  </View>
-                ) : null}
-
-                {isSafeWebsiteUrl(farm.partnerProfile?.websiteUrl) ? (
-                  <AppButton
-                    label={locale === 'ta' ? 'பங்குதாரர் இணையதளம்' : 'Visit Partner Website'}
-                    variant="outline"
-                    onPress={() =>
-                      void Linking.openURL(isSafeWebsiteUrl(farm.partnerProfile?.websiteUrl)!)
-                    }
-                  />
-                ) : null}
-              </View>
-
-              {/* Direct Contact Actions */}
-              <View style={styles.contactCard}>
-                <AppText variant="label" color="deepHarvestGreen">
-                  {locale === 'ta' ? 'நேரடியாகத் தொடர்பு கொள்ள' : 'Talk to the Farm Host'}
-                </AppText>
-                <View style={styles.contactRow}>
-                  {farm.publicContactPhone ? (
-                    <Pressable
-                      onPress={() => {
-                        trackMobileEvent({
-                          eventType: 'call_clicked',
-                          farmId: farm.id,
-                          districtId: farm.district.id,
+                    <Text style={styles.expMeta}>
+                      {locale === 'ta' ? 'ஒரு நபருக்கு' : 'per guest'} · {exp.durationMinutes}{' '}
+                      {locale === 'ta' ? 'நிமிடம்' : 'mins'}
+                      {exp.minGuests ? ` · ${exp.minGuests}` : ''}
+                      {exp.maxGuests ? `–${exp.maxGuests} guests` : ''}
+                    </Text>
+                    {exp.descriptionEn || exp.descriptionTa ? (
+                      <Text style={styles.expDesc} numberOfLines={2}>
+                        {pickBilingualText(
+                          { en: exp.descriptionEn ?? null, ta: exp.descriptionTa ?? null },
                           locale,
-                        });
-                        void Linking.openURL(buildPhoneCallUrl(farm.publicContactPhone!));
-                      }}
-                      accessibilityRole="button"
-                      style={[styles.contactPill, styles.contactPillPrimary]}
-                    >
-                      <AppText variant="label" color="textOnPrimary">
-                        {t.web.callAction}
-                      </AppText>
-                    </Pressable>
-                  ) : null}
-                  {farm.publicContactWhatsapp ? (
-                    <Pressable
-                      onPress={() => {
-                        trackMobileEvent({
-                          eventType: 'whatsapp_clicked',
-                          farmId: farm.id,
-                          districtId: farm.district.id,
-                          locale,
-                        });
-                        void Linking.openURL(buildWhatsAppUrl(farm.publicContactWhatsapp!));
-                      }}
-                      accessibilityRole="button"
-                      style={[styles.contactPill, styles.contactPillAccent]}
-                    >
-                      <AppText variant="label" color="textOnPrimary">
-                        {t.web.whatsappAction}
-                      </AppText>
-                    </Pressable>
-                  ) : null}
-                </View>
-                <View style={styles.contactRow}>
-                  {farm.latitude !== null && farm.longitude !== null ? (
-                    <Pressable
-                      onPress={() => {
-                        trackMobileEvent({
-                          eventType: 'directions_clicked',
-                          farmId: farm.id,
-                          districtId: farm.district.id,
-                          locale,
-                        });
-                        void Linking.openURL(
-                          buildGoogleMapsDirectionsUrl(farm.latitude!, farm.longitude!),
-                        );
-                      }}
-                      accessibilityRole="button"
-                      style={styles.contactPillOutline}
-                    >
-                      <AppIcon name="map-pin" size={14} color={colors.deepHarvestGreen} strokeWidth={2.2} />
-                      <AppText variant="caption" color="deepHarvestGreen">
-                        {t.web.directionsAction}
-                      </AppText>
-                    </Pressable>
-                  ) : null}
-                  <Pressable
-                    onPress={() => void handleShare(farm)}
-                    accessibilityRole="button"
-                    style={styles.contactPillOutline}
-                  >
-                    <AppText variant="caption" color="deepHarvestGreen">
-                      {t.web.shareAction}
-                    </AppText>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => void handleCopyUrl(farm)}
-                    accessibilityRole="button"
-                    style={styles.contactPillOutline}
-                  >
-                    <AppText variant="caption" color="deepHarvestGreen">
-                      {locale === 'ta' ? 'இணைப்பை நகலெடு' : 'Copy Link'}
-                    </AppText>
-                  </Pressable>
-                </View>
-                {copiedMsg ? (
-                  <AppText variant="caption" color="success">
-                    {copiedMsg}
-                  </AppText>
-                ) : null}
+                        )}
+                      </Text>
+                    ) : null}
+                    <View style={styles.expLinkRow}>
+                      <Text style={styles.expLinkText}>
+                        {locale === 'ta' ? 'தேதிகளைப் பார்க்க' : 'See open dates'}
+                      </Text>
+                      <AppIcon name="arrow-right" size={14} color={FOREST_GREEN} strokeWidth={2.4} />
+                    </View>
+                  </SpringButton>
+                ))}
               </View>
+            </>
+          ) : null}
 
-              {/* Experiences */}
-              {experiences.length > 0 ? (
-                <View style={styles.sectionBlock}>
-                  <AppText variant="h2" color="deepHarvestGreen">
-                    {locale === 'ta' ? 'அனுபவங்கள்' : 'Choose Your Experience'}
-                  </AppText>
-                  {experiences.map((exp) => (
-                    <Pressable
-                      key={exp.id}
-                      onPress={() => onBookExperience(exp.id)}
-                      accessibilityRole="button"
-                      style={styles.experienceCard}
-                    >
-                      <View style={styles.expHeaderRow}>
-                        <AppText variant="h3" color="deepHarvestGreen" style={styles.flexOne}>
-                          {pickBilingualText({ en: exp.titleEn, ta: exp.titleTa }, locale)}
-                        </AppText>
-                        <View style={styles.pricePill}>
-                          <Text style={styles.pricePillText}>
-                            ₹{(exp.pricePerPersonPaise / 100).toFixed(0)}
+          {/* Highlights & Amenities */}
+          {farm.activities.length > 0 ||
+          farm.facilities.length > 0 ||
+          farm.foodItems.length > 0 ? (
+            <>
+              <View style={styles.divider} />
+              <View style={styles.section}>
+                <Text style={styles.sectionHeading}>
+                  {locale === 'ta' ? 'உங்களுக்காகக் காத்திருப்பது' : "What's included"}
+                </Text>
+                {farm.activities.length > 0 ? (
+                  <View style={styles.pillGroup}>
+                    <Text style={styles.pillGroupLabel}>
+                      {locale === 'ta' ? 'செயல்பாடுகள்' : 'Activities'}
+                    </Text>
+                    <View style={styles.pillWrap}>
+                      {farm.activities.map((act) => (
+                        <View key={act.id} style={styles.amenityPill}>
+                          <Text style={styles.amenityPillText}>
+                            {pickBilingualText({ en: act.nameEn, ta: act.nameTa }, locale)}
                           </Text>
                         </View>
-                      </View>
-                      <AppText variant="caption" color="textMuted">
-                        {locale === 'ta' ? 'ஒரு நபருக்கு' : 'per guest'} · {exp.durationMinutes}{' '}
-                        {locale === 'ta' ? 'நிமிடங்கள்' : 'mins'}
-                        {exp.minGuests ? ` · ${exp.minGuests}` : ''}
-                        {exp.maxGuests ? `–${exp.maxGuests} guests` : ''}
-                      </AppText>
-                      {exp.descriptionEn || exp.descriptionTa ? (
-                        <AppText variant="bodySmall" color="textSecondary">
-                          {pickBilingualText(
-                            { en: exp.descriptionEn ?? null, ta: exp.descriptionTa ?? null },
-                            locale,
-                          )}
-                        </AppText>
-                      ) : null}
-                      {exp.seasonalNotes ? (
-                        <AppText variant="caption" color="terracottaAccent">
-                          {exp.seasonalNotes}
-                        </AppText>
-                      ) : null}
-                      <View style={styles.expCtaRow}>
-                        <AppText variant="label" color="deepHarvestGreen">
-                          {locale === 'ta' ? 'தேதிகளைப் பார்க்க' : 'See open dates'}
-                        </AppText>
-                        <AppIcon
-                          name="arrow-right"
-                          size={15}
-                          color={colors.deepHarvestGreen}
-                          strokeWidth={2.3}
-                        />
-                      </View>
-                    </Pressable>
-                  ))}
-                </View>
-              ) : null}
-
-              {/* What's Waiting for You (Activities, Dining, Amenities) */}
-              {farm.activities.length > 0 ||
-              farm.facilities.length > 0 ||
-              farm.foodItems.length > 0 ? (
-                <View style={styles.sectionBlock}>
-                  <AppText variant="h2" color="deepHarvestGreen">
-                    {locale === 'ta' ? 'உங்களுக்காகக் காத்திருப்பது' : "What's Waiting for You"}
-                  </AppText>
-
-                  {farm.activities.length > 0 ? (
-                    <View style={styles.chipGroup}>
-                      <View style={styles.inlineIconRow}>
-                        <AppIcon name="sparkles" size={15} color={colors.deepHarvestGreen} strokeWidth={2.1} />
-                        <AppText variant="label" color="deepHarvestGreen">
-                          {locale === 'ta' ? 'செயல்பாடுகள்' : 'Farm Activities'}
-                        </AppText>
-                      </View>
-                      <View style={styles.pillWrap}>
-                        {farm.activities.map((act) => (
-                          <View key={act.id} style={styles.featureChip}>
-                            <AppText variant="caption" color="textPrimary">
-                              {pickBilingualText({ en: act.nameEn, ta: act.nameTa }, locale)}
-                            </AppText>
-                          </View>
-                        ))}
-                      </View>
+                      ))}
                     </View>
-                  ) : null}
-
-                  {farm.foodItems.length > 0 ? (
-                    <View style={styles.chipGroup}>
-                      <View style={styles.inlineIconRow}>
-                        <AppIcon name="utensils" size={15} color={colors.terracottaAccent} strokeWidth={2.1} />
-                        <AppText variant="label" color="deepHarvestGreen">
-                          {locale === 'ta' ? 'கிராமத்து உணவு' : 'From the Kitchen'}
-                        </AppText>
-                      </View>
-                      <View style={styles.pillWrap}>
-                        {farm.foodItems.map((food) => (
-                          <View key={food.id} style={styles.foodChip}>
-                            <AppText variant="caption" color="textPrimary">
-                              {pickBilingualText({ en: food.nameEn, ta: food.nameTa }, locale)}
-                              {food.mealType ? ` · ${food.mealType}` : ''}
-                            </AppText>
-                          </View>
-                        ))}
-                      </View>
+                  </View>
+                ) : null}
+                {farm.foodItems.length > 0 ? (
+                  <View style={styles.pillGroup}>
+                    <Text style={styles.pillGroupLabel}>
+                      {locale === 'ta' ? 'பாட்டி சமையல்' : 'From the kitchen'}
+                    </Text>
+                    <View style={styles.pillWrap}>
+                      {farm.foodItems.map((food) => (
+                        <View key={food.id} style={styles.foodPill}>
+                          <Text style={styles.foodPillText}>
+                            {pickBilingualText({ en: food.nameEn, ta: food.nameTa }, locale)}
+                            {food.mealType ? ` · ${food.mealType}` : ''}
+                          </Text>
+                        </View>
+                      ))}
                     </View>
-                  ) : null}
-
-                  {farm.facilities.length > 0 ? (
-                    <View style={styles.chipGroup}>
-                      <View style={styles.inlineIconRow}>
-                        <AppIcon name="check-circle" size={15} color={colors.deepHarvestGreen} strokeWidth={2.1} />
-                        <AppText variant="label" color="deepHarvestGreen">
-                          {locale === 'ta' ? 'வசதிகள்' : 'Amenities & Comfort'}
-                        </AppText>
-                      </View>
-                      <View style={styles.pillWrap}>
-                        {farm.facilities.map((fac) => (
-                          <View key={fac.id} style={styles.featureChip}>
-                            <AppText variant="caption" color="textPrimary">
-                              {pickBilingualText({ en: fac.nameEn, ta: fac.nameTa }, locale)}
-                            </AppText>
-                          </View>
-                        ))}
-                      </View>
+                  </View>
+                ) : null}
+                {farm.facilities.length > 0 ? (
+                  <View style={styles.pillGroup}>
+                    <Text style={styles.pillGroupLabel}>
+                      {locale === 'ta' ? 'வசதிகள்' : 'Amenities'}
+                    </Text>
+                    <View style={styles.pillWrap}>
+                      {farm.facilities.map((fac) => (
+                        <View key={fac.id} style={styles.amenityPill}>
+                          <Text style={styles.amenityPillText}>
+                            {pickBilingualText({ en: fac.nameEn, ta: fac.nameTa }, locale)}
+                          </Text>
+                        </View>
+                      ))}
                     </View>
-                  ) : null}
-                </View>
-              ) : null}
-
-              {/* Good to Know */}
-              <View style={styles.infoCard}>
-                <View style={styles.inlineIconRow}>
-                  <AppIcon name="shield-check" size={16} color={colors.deepHarvestGreen} strokeWidth={2.2} />
-                  <AppText variant="h3" color="deepHarvestGreen">
-                    {locale === 'ta' ? 'தெரிந்து கொள்ள வேண்டியவை' : 'Good to Know'}
-                  </AppText>
-                </View>
-                {farm.address ? (
-                  <AppText variant="bodySmall" color="textPrimary">
-                    {farm.address}
-                  </AppText>
-                ) : null}
-                {farm.roadAccessInfo ? (
-                  <AppText variant="bodySmall" color="textSecondary">
-                    Road access: {farm.roadAccessInfo}
-                  </AppText>
-                ) : null}
-                {farm.parkingInfo ? (
-                  <AppText variant="bodySmall" color="textSecondary">
-                    Parking: {farm.parkingInfo}
-                  </AppText>
-                ) : null}
-                {farm.approvedCapacity !== null ? (
-                  <AppText variant="bodySmall" color="textPrimary">
-                    Capacity: up to {farm.approvedCapacity} guests ({t.web.capacityNotice})
-                  </AppText>
-                ) : null}
-                {commercialTerms ? (
-                  <AppText variant="caption" color="textMuted">
-                    Free cancellation up to {commercialTerms.fullRefundNoticeHours}h before your
-                    visit; {Math.round(commercialTerms.partialRefundBps / 100)}% refund up to{' '}
-                    {commercialTerms.partialRefundNoticeHours}h before.
-                  </AppText>
+                  </View>
                 ) : null}
               </View>
+            </>
+          ) : null}
 
-              {/* Upcoming Events at This Farm */}
-              {farmEvents.length > 0 ? (
-                <View style={styles.sectionBlock}>
-                  <AppText variant="h2" color="deepHarvestGreen">
-                    {locale === 'ta' ? 'வரவிருக்கும் நிகழ்வுகள்' : 'Upcoming Events at This Farm'}
-                  </AppText>
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.eventsScroll}
-                  >
-                    {farmEvents.map((ev) => {
-                      const evTitle = pickBilingualText({ en: ev.titleEn, ta: ev.titleTa }, locale);
-                      const imgUrl = ev.imageUrl ? resolveMobileMediaUrl(ev.imageUrl) : null;
-                      return (
-                        <Pressable
-                          key={ev.id}
-                          onPress={() => setSelectedEvent(ev)}
-                          style={styles.eventCard}
-                        >
+          {/* Upcoming Events Carousel */}
+          {farmEvents.length > 0 ? (
+            <>
+              <View style={styles.divider} />
+              <View style={styles.section}>
+                <Text style={styles.sectionHeading}>
+                  {locale === 'ta' ? 'வரவிருக்கும் நிகழ்வுகள்' : 'Upcoming events at this farm'}
+                </Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.eventsRow}
+                >
+                  {farmEvents.map((ev) => {
+                    const evTitle = pickBilingualText({ en: ev.titleEn, ta: ev.titleTa }, locale);
+                    const imgUrl = ev.imageUrl ? resolveMobileMediaUrl(ev.imageUrl) : null;
+                    return (
+                      <SpringButton
+                        key={ev.id}
+                        onPress={() => setSelectedEvent(ev)}
+                        style={styles.eventCard}
+                      >
+                        <View style={styles.eventImgWrap}>
                           <FarmImage
                             url={imgUrl}
                             fallbackTitle={evTitle}
-                            height={116}
-                            borderRadius={0}
+                            height={128}
+                            borderRadius={16}
+                            style={styles.fill}
                           />
                           <View style={styles.eventDatePill}>
-                            <Text style={styles.eventDateText}>{ev.eventDate}</Text>
+                            <Text style={styles.eventDateText}>{ev.eventDate.slice(5)}</Text>
                           </View>
-                          <View style={styles.eventCardBody}>
-                            <Text style={styles.eventCatText} numberOfLines={1}>
-                              {pickBilingualText(FARM_EVENT_CATEGORY_LABELS[ev.category], locale)}
-                            </Text>
-                            <Text style={styles.eventCardTitle} numberOfLines={2}>
-                              {evTitle}
-                            </Text>
-                            {ev.entryFeePaise !== null ? (
-                              <Text style={styles.eventFeeText}>
-                                {ev.entryFeePaise === 0
-                                  ? 'Free Entry'
-                                  : `₹${Math.round(ev.entryFeePaise / 100)} / person`}
-                              </Text>
-                            ) : null}
-                          </View>
-                        </Pressable>
-                      );
-                    })}
-                  </ScrollView>
-
-                  <Modal
-                    visible={Boolean(selectedEvent)}
-                    transparent
-                    animationType="slide"
-                    onRequestClose={() => setSelectedEvent(null)}
-                  >
-                    <View style={styles.evModalBackdrop}>
-                      {selectedEvent ? (
-                        <View style={styles.evModalSheet}>
-                          <ScrollView>
-                            <View>
-                              <FarmImage
-                                url={
-                                  selectedEvent.imageUrl
-                                    ? resolveMobileMediaUrl(selectedEvent.imageUrl)
-                                    : null
-                                }
-                                fallbackTitle={selectedEvent.titleEn}
-                                height={200}
-                                borderRadius={0}
-                              />
-                              <Pressable
-                                onPress={() => setSelectedEvent(null)}
-                                style={styles.evModalClose}
-                              >
-                                <AppIcon name="x" size={18} color="#FFFFFF" strokeWidth={2.4} />
-                              </Pressable>
-                            </View>
-                            <View style={styles.evModalBody}>
-                              <Text style={styles.evModalCat}>
-                                {pickBilingualText(
-                                  FARM_EVENT_CATEGORY_LABELS[selectedEvent.category],
-                                  locale,
-                                )}
-                                {' · '}
-                                {selectedEvent.eventDate}
-                                {selectedEvent.startTime ? ` · ${selectedEvent.startTime}` : ''}
-                              </Text>
-                              <Text style={styles.evModalTitle}>
-                                {pickBilingualText(
-                                  { en: selectedEvent.titleEn, ta: selectedEvent.titleTa },
-                                  locale,
-                                )}
-                              </Text>
-                              <Text style={styles.evModalDesc}>
-                                {pickBilingualText(
-                                  {
-                                    en: selectedEvent.descriptionEn,
-                                    ta: selectedEvent.descriptionTa,
-                                  },
-                                  locale,
-                                )}
-                              </Text>
-                              {selectedEvent.highlights ? (
-                                <View style={styles.evModalHighlights}>
-                                  <Text style={styles.evModalHighlightsText}>
-                                    {selectedEvent.highlights}
-                                  </Text>
-                                </View>
-                              ) : null}
-                            </View>
-                          </ScrollView>
                         </View>
-                      ) : null}
-                    </View>
-                  </Modal>
-                </View>
-              ) : null}
-
-              {/* Verified Reviews */}
-              {reviewsData.total > 0 ? (
-                <View style={styles.sectionBlock}>
-                  <AppText variant="h2" color="deepHarvestGreen">
-                    Guest Stories ({reviewsData.total} · ★ {reviewsData.averageRating ?? '-'})
-                  </AppText>
-                  {reviewsData.reviews.slice(0, 5).map((r) => (
-                    <View key={r.id} style={styles.reviewCard}>
-                      <AppText variant="label" color="terracottaAccent">
-                        ★ {r.rating}/5 · {r.reviewerName}
-                      </AppText>
-                      <AppText variant="bodySmall" color="textPrimary">
-                        {r.comment || 'Enjoyed a wonderful visit.'}
-                      </AppText>
-                    </View>
-                  ))}
-                </View>
-              ) : null}
+                        <Text style={styles.eventCatText} numberOfLines={1}>
+                          {pickBilingualText(FARM_EVENT_CATEGORY_LABELS[ev.category], locale)}
+                        </Text>
+                        <Text style={styles.eventTitle} numberOfLines={1}>
+                          {evTitle}
+                        </Text>
+                        <Text style={styles.eventFee}>
+                          {ev.entryFeePaise === null
+                            ? 'Confirm with host'
+                            : ev.entryFeePaise === 0
+                              ? 'Free entry'
+                              : `₹${Math.round(ev.entryFeePaise / 100)} / guest`}
+                        </Text>
+                      </SpringButton>
+                    );
+                  })}
+                </ScrollView>
+              </View>
             </>
           ) : null}
+
+          <View style={styles.divider} />
+
+          {/* Verified Reviews & Trust */}
+          <View style={styles.section}>
+            <Text style={styles.sectionHeading}>
+              {reviewsData.averageRating !== null
+                ? `★ ${reviewsData.averageRating} · ${reviewsData.total} verified ${
+                    reviewsData.total === 1 ? 'review' : 'reviews'
+                  }`
+                : locale === 'ta'
+                  ? 'சரிபார்க்கப்பட்ட மதிப்புரைகள் (0)'
+                  : 'Verified visitor reviews (0)'}
+            </Text>
+
+            {reviewsData.total > 0 ? (
+              reviewsData.reviews.slice(0, 5).map((r) => (
+                <View key={r.id} style={styles.reviewCard}>
+                  <Text style={styles.reviewMeta}>
+                    ★ {r.rating}/5 · {r.reviewerName}
+                  </Text>
+                  <Text style={styles.reviewBody}>
+                    {r.comment || 'Enjoyed a wonderful visit.'}
+                  </Text>
+                </View>
+              ))
+            ) : (
+              <View style={styles.trustBox}>
+                <Text style={styles.trustTitle}>
+                  {locale === 'ta'
+                    ? 'இன்னும் மதிப்புரைகள் இல்லை'
+                    : 'No completed-visit reviews yet'}
+                </Text>
+                <Text style={styles.trustCopy}>
+                  {locale === 'ta'
+                    ? 'TTPS போலியான மதிப்பீடுகளைக் காண்பிப்பதில்லை. வருகை முடித்த விருந்தினர்கள் மட்டுமே மதிப்புரை எழுத முடியும்.'
+                    : 'TTPS never displays seeded or unverified ratings. Reviews unlock only after a guest checks in and completes a visit.'}
+                </Text>
+                <View style={styles.trustGrid}>
+                  <View style={styles.trustCell}>
+                    <Text style={styles.trustCellTitle}>Farm Verified</Text>
+                    <Text style={styles.trustCellSub}>TTPS Admin</Text>
+                  </View>
+                  <View style={styles.trustCell}>
+                    <Text style={styles.trustCellTitle}>Capacity</Text>
+                    <Text style={styles.trustCellSub}>
+                      {farm.approvedCapacity !== null
+                        ? `Up to ${farm.approvedCapacity}`
+                        : 'Ask host'}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            )}
+          </View>
+
+          <View style={styles.divider} />
+
+          {/* Location & Direct Contact */}
+          <View style={styles.section}>
+            <Text style={styles.sectionHeading}>
+              {locale === 'ta' ? 'இருப்பிடம் & நேரடித் தொடர்பு' : 'Location & direct contact'}
+            </Text>
+            {farm.address ? <Text style={styles.bodyCopy}>{farm.address}</Text> : null}
+            {farm.roadAccessInfo ? (
+              <Text style={styles.smallMeta}>Road access: {farm.roadAccessInfo}</Text>
+            ) : null}
+            {farm.parkingInfo ? (
+              <Text style={styles.smallMeta}>Parking: {farm.parkingInfo}</Text>
+            ) : null}
+            {commercialTerms ? (
+              <Text style={styles.smallMeta}>
+                Free cancellation up to {commercialTerms.fullRefundNoticeHours}h before visit;{' '}
+                {Math.round(commercialTerms.partialRefundBps / 100)}% refund up to{' '}
+                {commercialTerms.partialRefundNoticeHours}h before.
+              </Text>
+            ) : null}
+
+            <View style={styles.contactBtnRow}>
+              {farm.publicContactPhone ? (
+                <SpringButton
+                  onPress={() => {
+                    trackMobileEvent({
+                      eventType: 'call_clicked',
+                      farmId: farm.id,
+                      districtId: farm.district.id,
+                      locale,
+                    });
+                    void Linking.openURL(buildPhoneCallUrl(farm.publicContactPhone!));
+                  }}
+                  style={styles.contactPrimaryBtn}
+                >
+                  <Text style={styles.contactPrimaryText}>{t.web.callAction}</Text>
+                </SpringButton>
+              ) : null}
+              {farm.publicContactWhatsapp ? (
+                <SpringButton
+                  onPress={() => {
+                    trackMobileEvent({
+                      eventType: 'whatsapp_clicked',
+                      farmId: farm.id,
+                      districtId: farm.district.id,
+                      locale,
+                    });
+                    void Linking.openURL(buildWhatsAppUrl(farm.publicContactWhatsapp!));
+                  }}
+                  style={styles.contactAccentBtn}
+                >
+                  <Text style={styles.contactPrimaryText}>{t.web.whatsappAction}</Text>
+                </SpringButton>
+              ) : null}
+            </View>
+
+            <View style={styles.contactSubRow}>
+              {farm.latitude !== null && farm.longitude !== null ? (
+                <SpringButton
+                  onPress={() => {
+                    trackMobileEvent({
+                      eventType: 'directions_clicked',
+                      farmId: farm.id,
+                      districtId: farm.district.id,
+                      locale,
+                    });
+                    void Linking.openURL(
+                      buildGoogleMapsDirectionsUrl(farm.latitude!, farm.longitude!),
+                    );
+                  }}
+                  style={styles.secondaryPill}
+                >
+                  <AppIcon name="map-pin" size={14} color={FOREST_GREEN} strokeWidth={2.2} />
+                  <Text style={styles.secondaryPillText}>{t.web.directionsAction}</Text>
+                </SpringButton>
+              ) : null}
+              <SpringButton
+                onPress={() => void handleCopyUrl(farm)}
+                style={styles.secondaryPill}
+              >
+                <Text style={styles.secondaryPillText}>
+                  {copiedMsg || (locale === 'ta' ? 'இணைப்பை நகலெடு' : 'Copy Link')}
+                </Text>
+              </SpringButton>
+            </View>
+          </View>
         </View>
       </ScrollView>
 
-      {/* Full-Screen Photo Lightbox Modal */}
-      {farm && farm.media.length > 0 ? (
+      {/* Event Details Modal */}
+      <Modal
+        visible={Boolean(selectedEvent)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setSelectedEvent(null)}
+      >
+        <View style={styles.evModalBackdrop}>
+          {selectedEvent ? (
+            <View style={styles.evModalSheet}>
+              <ScrollView>
+                <View>
+                  <FarmImage
+                    url={
+                      selectedEvent.imageUrl ? resolveMobileMediaUrl(selectedEvent.imageUrl) : null
+                    }
+                    fallbackTitle={selectedEvent.titleEn}
+                    height={210}
+                    borderRadius={0}
+                  />
+                  <Pressable
+                    onPress={() => setSelectedEvent(null)}
+                    style={styles.evModalClose}
+                  >
+                    <AppIcon name="x" size={18} color="#FFFFFF" strokeWidth={2.4} />
+                  </Pressable>
+                </View>
+                <View style={styles.evModalBody}>
+                  <Text style={styles.evModalCat}>
+                    {pickBilingualText(FARM_EVENT_CATEGORY_LABELS[selectedEvent.category], locale)}
+                    {' · '}
+                    {selectedEvent.eventDate}
+                    {selectedEvent.startTime ? ` · ${selectedEvent.startTime}` : ''}
+                  </Text>
+                  <Text style={styles.evModalTitle}>
+                    {pickBilingualText(
+                      { en: selectedEvent.titleEn, ta: selectedEvent.titleTa },
+                      locale,
+                    )}
+                  </Text>
+                  <Text style={styles.evModalDesc}>
+                    {pickBilingualText(
+                      { en: selectedEvent.descriptionEn, ta: selectedEvent.descriptionTa },
+                      locale,
+                    )}
+                  </Text>
+                  <View style={styles.evModalStatus}>
+                    <Text style={styles.evModalStatusText}>
+                      Status:{' '}
+                      {selectedEvent.status === 'CANCELLED'
+                        ? 'Cancelled'
+                        : 'Scheduled — confirm with host'}
+                      . Confirm schedule and availability before travel.
+                    </Text>
+                  </View>
+                </View>
+              </ScrollView>
+            </View>
+          ) : null}
+        </View>
+      </Modal>
+
+      {/* Full-Screen Photo Lightbox */}
+      {farm.media.length > 0 ? (
         <Modal
           visible={viewerOpen}
           transparent={false}
@@ -837,7 +877,7 @@ export function FarmDetailsScreen({
                 <View key={photo.id} style={[styles.viewerSlide, { width: windowWidth }]}>
                   <FarmImage
                     url={photo.url}
-                    fallbackTitle={`${farm.name} photo ${index + 1}`}
+                    fallbackTitle={`${farmName} photo ${index + 1}`}
                     height={Math.round(Dimensions.get('window').height * 0.62)}
                     borderRadius={0}
                   />
@@ -847,30 +887,30 @@ export function FarmDetailsScreen({
           </View>
         </Modal>
       ) : null}
+
       {/* Sticky Bottom Reserve Bar */}
-      {!loading && !error && farm && experiences.length > 0 ? (
+      {experiences.length > 0 ? (
         <View style={[styles.stickyBar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
           <View>
-            <AppText variant="caption" color="textMuted">
+            <Text style={styles.stickyPriceLabel}>
               {locale === 'ta' ? 'ஆரம்பக் கட்டணம்' : 'Starting from'}
-            </AppText>
-            <AppText variant="h2" color="deepHarvestGreen">
+            </Text>
+            <Text style={styles.stickyPrice}>
               ₹{((lowestPricePaise ?? 0) / 100).toFixed(0)}
-              <Text style={styles.perGuestInline}>
+              <Text style={styles.stickyPriceUnit}>
                 {locale === 'ta' ? ' / நபர்' : ' / guest'}
               </Text>
-            </AppText>
-          </View>
-          <Pressable
-            onPress={() => onBookExperience(experiences[0]?.id)}
-            accessibilityRole="button"
-            style={styles.reserveCta}
-          >
-            <Text style={styles.reserveCtaText}>
-              {locale === 'ta' ? 'முன்பதிவு செய்ய' : 'Reserve Visit'}
             </Text>
-            <AppIcon name="arrow-right" size={17} color="#FFFFFF" strokeWidth={2.3} />
-          </Pressable>
+          </View>
+          <SpringButton
+            onPress={() => onBookExperience(experiences[0]?.id)}
+            style={styles.reserveBtn}
+          >
+            <Text style={styles.reserveBtnText}>
+              {locale === 'ta' ? 'முன்பதிவு செய்ய' : 'Reserve'}
+            </Text>
+            <AppIcon name="arrow-right" size={16} color="#FFFFFF" strokeWidth={2.4} />
+          </SpringButton>
         </View>
       ) : null}
     </View>
@@ -878,294 +918,305 @@ export function FarmDetailsScreen({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.warmAlabaster },
-  screen: { flex: 1, backgroundColor: colors.warmAlabaster },
-  heroWrap: { position: 'relative', backgroundColor: colors.deepHarvestGreen },
-  heroControls: {
+  root: { flex: 1, backgroundColor: CANVAS_WHITE },
+  centerState: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  heroWrap: { position: 'relative', backgroundColor: '#EAE7DF' },
+  floatingTopBar: {
     position: 'absolute',
     left: 16,
-    flexDirection: 'row',
-    zIndex: 10,
-  },
-  circleGlassBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: radius.pill,
-    backgroundColor: 'rgba(250, 249, 246, 0.92)',
-    borderWidth: 1,
-    borderColor: 'rgba(19, 56, 34, 0.14)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000000',
-    shadowOpacity: 0.14,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 4,
-  },
-  flipIcon: { transform: [{ rotate: '180deg' }] },
-  photoFooterRow: {
-    position: 'absolute',
-    left: 18,
-    right: 18,
-    bottom: 40,
+    right: 16,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    zIndex: 10,
   },
-  dotsRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  photoDot: {
-    width: 7,
-    height: 7,
-    borderRadius: radius.pill,
-    backgroundColor: 'rgba(255,255,255,0.55)',
+  glassCircleBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(24, 36, 28, 0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000000',
+        shadowOffset: { width: 0, height: 3 },
+        shadowOpacity: 0.14,
+        shadowRadius: 8,
+      },
+      android: { elevation: 4 },
+    }),
   },
-  photoDotActive: {
-    width: 20,
-    backgroundColor: '#FFFFFF',
-  },
-  photoCounterPill: {
-    backgroundColor: 'rgba(19, 56, 34, 0.72)',
-    borderRadius: radius.pill,
+  flipIcon: { transform: [{ rotate: '180deg' }] },
+  counterPill: {
+    position: 'absolute',
+    right: 14,
+    bottom: 14,
+    borderRadius: 14,
+    backgroundColor: 'rgba(24, 36, 28, 0.72)',
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
-  photoCounterText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
-  viewerRoot: { flex: 1, backgroundColor: '#0B120E', justifyContent: 'center' },
-  viewerTopBar: {
-    position: 'absolute',
-    left: 18,
-    right: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    zIndex: 20,
+  counterPillText: { fontSize: 11.5, fontWeight: '700', color: '#FFFFFF' },
+  body: { backgroundColor: CANVAS_WHITE, paddingHorizontal: 18, paddingTop: 16, gap: 18 },
+  photoNoticeStrip: {
+    borderRadius: 12,
+    backgroundColor: '#FCFAF5',
+    borderWidth: 1,
+    borderColor: CREAM_BORDER,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
   },
-  viewerCounter: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
-  viewerCloseBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.pill,
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  viewerScrollContent: { alignItems: 'center' },
-  viewerSlide: { justifyContent: 'center' },
-  sheet: {
-    marginTop: -28,
-    backgroundColor: colors.warmAlabaster,
-    borderTopLeftRadius: 30,
-    borderTopRightRadius: 30,
-    paddingHorizontal: 18,
-    paddingTop: 22,
-    gap: 20,
-  },
-  badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  photoNoticeText: { fontSize: 11.5, lineHeight: 16, color: '#5C4B32' },
+  section: { gap: 10 },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: HAIRLINE },
+  badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   verifiedBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: colors.softSage,
-    borderRadius: radius.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  softBadge: {
-    backgroundColor: colors.surfaceTint,
-    borderRadius: radius.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  accentBadge: {
-    backgroundColor: colors.warmTerracottaTint,
-    borderRadius: radius.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderWidth: 1,
-    borderColor: 'rgba(212, 101, 47, 0.25)',
-  },
-  titleBlock: { gap: 8 },
-  farmTitle: { fontSize: 27, lineHeight: 33 },
-  inlineIconRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  hostRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 },
-  hostAvatar: {
-    width: 28,
-    height: 28,
-    borderRadius: radius.pill,
-    backgroundColor: colors.softSage,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sectionBlock: { gap: 10 },
-  bodyCopy: { lineHeight: 23 },
-  storyQuoteCard: {
-    flexDirection: 'row',
-    gap: 10,
-    backgroundColor: colors.sandSurface,
-    borderRadius: 16,
-    padding: 14,
-    borderLeftWidth: 3,
-    borderLeftColor: colors.deepHarvestGreen,
-  },
-  storyQuoteText: { flex: 1, lineHeight: 21, fontStyle: 'italic' },
-  contactCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 16,
-    gap: 10,
-  },
-  contactRow: { flexDirection: 'row', gap: 8 },
-  contactPill: {
-    flex: 1,
-    minHeight: sizes.minTouchTarget,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-  },
-  contactPillPrimary: { backgroundColor: colors.deepHarvestGreen },
-  contactPillAccent: { backgroundColor: colors.terracottaAccent },
-  contactPillOutline: {
-    flex: 1,
-    minHeight: 40,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    backgroundColor: colors.warmAlabaster,
-    flexDirection: 'row',
-    gap: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 10,
-  },
-  experienceCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 16,
-    gap: 6,
-  },
-  expHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  pricePill: {
-    backgroundColor: colors.warmTerracottaTint,
-    borderRadius: radius.pill,
-    paddingHorizontal: 11,
+    gap: 4,
+    borderRadius: 12,
+    backgroundColor: FOREST_SOFT,
+    paddingHorizontal: 9,
     paddingVertical: 4,
   },
-  pricePillText: { color: colors.terracottaAccent, fontSize: 13, fontWeight: '800' },
-  expCtaRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 },
-  chipGroup: { gap: 8 },
-  pillWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  featureChip: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.pill,
+  verifiedBadgeText: { fontSize: 11, fontWeight: '700', color: FOREST_GREEN },
+  neutralBadge: {
+    borderRadius: 12,
+    backgroundColor: '#F4F3EF',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  neutralBadgeText: { fontSize: 11, fontWeight: '600', color: TEXT_SECONDARY },
+  farmTitle: {
+    fontSize: 25,
+    fontWeight: '700',
+    color: TEXT_PRIMARY,
+    letterSpacing: -0.45,
+    lineHeight: 30,
+  },
+  locRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  locText: { flex: 1, fontSize: 13.5, color: TEXT_SECONDARY },
+  hostRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  hostAvatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: FOREST_GREEN,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hostAvatarText: { fontSize: 17, fontWeight: '800', color: '#FFFFFF' },
+  flexOne: { flex: 1 },
+  hostName: { fontSize: 15, fontWeight: '700', color: TEXT_PRIMARY },
+  hostSub: { fontSize: 12.5, color: TEXT_SECONDARY, marginTop: 1 },
+  noticeCard: {
+    borderRadius: 14,
+    backgroundColor: CREAM_SOFT,
     borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    borderColor: CREAM_BORDER,
+    padding: 13,
+    gap: 3,
   },
-  foodChip: {
-    backgroundColor: colors.warmTerracottaTint,
-    borderRadius: radius.pill,
+  noticeTitle: { fontSize: 12.5, fontWeight: '700', color: '#4B2E13' },
+  noticeBody: { fontSize: 12, lineHeight: 17.5, color: '#5F4B32' },
+  sectionHeading: {
+    fontSize: 19,
+    fontWeight: '700',
+    color: TEXT_PRIMARY,
+    letterSpacing: -0.3,
+  },
+  bodyCopy: { fontSize: 14.5, lineHeight: 22, color: '#333F37' },
+  readMoreText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: FOREST_GREEN,
+    textDecorationLine: 'underline',
+  },
+  outlineActionBtn: {
+    height: 42,
+    borderRadius: 21,
     borderWidth: 1,
-    borderColor: 'rgba(212, 101, 47, 0.2)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    borderColor: FOREST_GREEN,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
   },
-  infoCard: {
-    backgroundColor: colors.sandSurface,
-    borderRadius: 20,
-    padding: 16,
-    gap: 8,
-  },
-  reviewCard: {
-    backgroundColor: colors.surface,
+  outlineActionBtnText: { fontSize: 13, fontWeight: '700', color: FOREST_GREEN },
+  expCard: {
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: '#E8E4DC',
+    backgroundColor: CANVAS_WHITE,
     padding: 14,
+    gap: 5,
+  },
+  expTopRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
+  expTitle: { flex: 1, fontSize: 15, fontWeight: '700', color: TEXT_PRIMARY },
+  expPrice: { fontSize: 15, fontWeight: '800', color: FOREST_GREEN },
+  expMeta: { fontSize: 12, color: TEXT_SECONDARY },
+  expDesc: { fontSize: 13, lineHeight: 18, color: '#46524A' },
+  expLinkRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 },
+  expLinkText: { fontSize: 12.5, fontWeight: '700', color: FOREST_GREEN },
+  pillGroup: { gap: 6 },
+  pillGroupLabel: { fontSize: 12, fontWeight: '700', color: TEXT_SECONDARY, textTransform: 'uppercase', letterSpacing: 0.4 },
+  pillWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  amenityPill: {
+    borderRadius: 14,
+    backgroundColor: '#F4F3EF',
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+  },
+  amenityPillText: { fontSize: 12.5, fontWeight: '600', color: TEXT_PRIMARY },
+  foodPill: {
+    borderRadius: 14,
+    backgroundColor: CREAM_SOFT,
+    borderWidth: 1,
+    borderColor: CREAM_BORDER,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+  },
+  foodPillText: { fontSize: 12.5, fontWeight: '600', color: '#4B2E13' },
+  eventsRow: { gap: 12, paddingRight: 8 },
+  eventCard: { width: 204, gap: 4 },
+  eventImgWrap: { width: 204, height: 128, borderRadius: 16, overflow: 'hidden', backgroundColor: '#F4F3EF' },
+  fill: { width: '100%', height: '100%' },
+  eventDatePill: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.95)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  eventDateText: { fontSize: 11, fontWeight: '700', color: TEXT_PRIMARY },
+  eventCatText: { fontSize: 10.5, fontWeight: '700', color: FOREST_GREEN, textTransform: 'uppercase', marginTop: 2 },
+  eventTitle: { fontSize: 14, fontWeight: '700', color: TEXT_PRIMARY },
+  eventFee: { fontSize: 12, fontWeight: '600', color: TEXT_SECONDARY },
+  reviewCard: {
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: HAIRLINE,
+    backgroundColor: '#FCFBF8',
+    padding: 13,
     gap: 4,
   },
+  reviewMeta: { fontSize: 12.5, fontWeight: '700', color: TEXT_PRIMARY },
+  reviewBody: { fontSize: 13.5, lineHeight: 19, color: '#3F4B43' },
+  trustBox: {
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: CREAM_BORDER,
+    backgroundColor: '#FCFBF8',
+    padding: 14,
+    gap: 8,
+  },
+  trustTitle: { fontSize: 14, fontWeight: '700', color: TEXT_PRIMARY },
+  trustCopy: { fontSize: 12.5, lineHeight: 18, color: TEXT_SECONDARY },
+  trustGrid: { flexDirection: 'row', gap: 8, marginTop: 2 },
+  trustCell: {
+    flex: 1,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#ECE6DA',
+    backgroundColor: CANVAS_WHITE,
+    padding: 10,
+  },
+  trustCellTitle: { fontSize: 12, fontWeight: '700', color: FOREST_GREEN },
+  trustCellSub: { fontSize: 11.5, color: TEXT_SECONDARY, marginTop: 1 },
+  smallMeta: { fontSize: 12.5, lineHeight: 18, color: TEXT_SECONDARY },
+  contactBtnRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  contactPrimaryBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: FOREST_GREEN,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  contactAccentBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#C2611A',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  contactPrimaryText: { fontSize: 13.5, fontWeight: '700', color: '#FFFFFF' },
+  contactSubRow: { flexDirection: 'row', gap: 8 },
+  secondaryPill: {
+    flex: 1,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#DCD6C9',
+    backgroundColor: CANVAS_WHITE,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  secondaryPillText: { fontSize: 12.5, fontWeight: '700', color: FOREST_GREEN },
+  evModalBackdrop: { flex: 1, backgroundColor: 'rgba(20, 30, 24, 0.5)', justifyContent: 'flex-end' },
+  evModalSheet: { maxHeight: '82%', backgroundColor: CANVAS_WHITE, borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: 'hidden' },
+  evModalClose: { position: 'absolute', top: 14, right: 14, width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.58)', alignItems: 'center', justifyContent: 'center' },
+  evModalBody: { padding: 20, gap: 10 },
+  evModalCat: { fontSize: 11.5, fontWeight: '700', color: FOREST_GREEN, textTransform: 'uppercase' },
+  evModalTitle: { fontSize: 20, fontWeight: '700', color: TEXT_PRIMARY },
+  evModalDesc: { fontSize: 14, lineHeight: 21, color: '#3D4840' },
+  evModalStatus: { borderRadius: 12, backgroundColor: '#FCFAF5', borderWidth: 1, borderColor: CREAM_BORDER, padding: 11 },
+  evModalStatusText: { fontSize: 12, lineHeight: 17, color: '#5C4727' },
+  viewerRoot: { flex: 1, backgroundColor: '#0E1510', justifyContent: 'center' },
+  viewerTopBar: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    zIndex: 10,
+  },
+  viewerCounter: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
+  viewerCloseBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' },
+  viewerScrollContent: { alignItems: 'center' },
+  viewerSlide: { alignItems: 'center', justifyContent: 'center' },
   stickyBar: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(24, 36, 28, 0.14)',
     paddingHorizontal: 18,
     paddingTop: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    shadowColor: '#0E2A19',
-    shadowOpacity: 0.12,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: -4 },
-    elevation: 8,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#18241C',
+        shadowOffset: { width: 0, height: -6 },
+        shadowOpacity: 0.08,
+        shadowRadius: 16,
+      },
+      android: { elevation: 12 },
+    }),
   },
-  perGuestInline: { fontSize: 13, fontWeight: '500', color: colors.textMuted },
-  reserveCta: {
-    height: 48,
-    borderRadius: radius.pill,
-    backgroundColor: colors.deepHarvestGreen,
-    paddingHorizontal: 22,
+  stickyPriceLabel: { fontSize: 11.5, color: TEXT_SECONDARY },
+  stickyPrice: { fontSize: 20, fontWeight: '800', color: TEXT_PRIMARY },
+  stickyPriceUnit: { fontSize: 13, fontWeight: '500', color: TEXT_SECONDARY },
+  reserveBtn: {
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: FOREST_GREEN,
+    paddingHorizontal: 24,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  reserveCtaText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
-  flexOne: { flex: 1 },
-  eventsScroll: { gap: 12, paddingVertical: 4 },
-  eventCard: {
-    width: 210,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#E5DED0',
-    backgroundColor: '#FFFFFF',
-    overflow: 'hidden',
-  },
-  eventDatePill: {
-    position: 'absolute',
-    top: 8,
-    left: 8,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  eventDateText: { color: colors.deepHarvestGreen, fontSize: 10, fontWeight: '700' },
-  eventCardBody: { padding: 10, gap: 3 },
-  eventCatText: { color: '#518A36', fontSize: 10, fontWeight: '700', textTransform: 'uppercase' },
-  eventCardTitle: { color: '#18241C', fontSize: 14, fontWeight: '700', lineHeight: 18 },
-  eventFeeText: { color: '#68736B', fontSize: 12, fontWeight: '600', marginTop: 2 },
-  evModalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.52)', justifyContent: 'flex-end' },
-  evModalSheet: {
-    maxHeight: '82%',
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    overflow: 'hidden',
-  },
-  evModalClose: {
-    position: 'absolute',
-    top: 12,
-    right: 12,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  evModalBody: { padding: 16, paddingBottom: 28, gap: 8 },
-  evModalCat: { color: '#518A36', fontSize: 12, fontWeight: '700' },
-  evModalTitle: { color: '#18241C', fontSize: 20, fontWeight: '800' },
-  evModalDesc: { color: '#3E4841', fontSize: 14, lineHeight: 20 },
-  evModalHighlights: { backgroundColor: '#E7EFE9', borderRadius: 12, padding: 12 },
-  evModalHighlightsText: { color: '#133822', fontSize: 13, fontWeight: '600' },
+  reserveBtnText: { fontSize: 14.5, fontWeight: '700', color: '#FFFFFF' },
 });
