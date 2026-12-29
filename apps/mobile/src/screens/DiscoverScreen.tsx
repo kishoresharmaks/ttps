@@ -34,7 +34,12 @@ const PILL_SPRING_LAYOUT = {
 };
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FarmImage } from '../components/FarmImage';
-import { DistrictPickerSheet, getCoverMediaUrl } from '../components/home';
+import {
+  DistrictPickerSheet,
+  EventsDirectoryModal,
+  type EventsDirectoryFilter,
+  getCoverMediaUrl,
+} from '../components/home';
 import {
   HOME_CATEGORY_PILLS,
   type HomeCategoryPill,
@@ -253,6 +258,8 @@ export function DiscoverScreen({
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchText, setSearchText] = useState('');
   const [districtSheetOpen, setDistrictSheetOpen] = useState(false);
+  const [eventsDirOpen, setEventsDirOpen] = useState(false);
+  const [eventsDirFilter, setEventsDirFilter] = useState<EventsDirectoryFilter>('ALL');
   const [activePill, setActivePill] = useState<HomeCategoryPill['id']>('all');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -324,14 +331,23 @@ export function DiscoverScreen({
     void loadData(false);
   }, [loadData]);
 
+  const displayedFarms = useMemo(
+    () => (activePill === 'farm-stay' ? farms.filter((f) => Boolean(f.hasFarmStay)) : farms),
+    [activePill, farms],
+  );
+  const showVerifiedFarms = activePill === 'all' || activePill === 'farm-stay';
+  const showFarmEvents = activePill === 'all' || activePill === 'events';
+  const showWorkshops = activePill === 'all' || activePill === 'learn';
+  const showStaysAndGroups = activePill === 'all' || activePill === 'features';
+
   const handlePillPress = (pill: HomeCategoryPill) => {
+    LayoutAnimation.configureNext(PILL_SPRING_LAYOUT);
     setActivePill(pill.id);
-    if (pill.exploreParams) {
-      onOpenExplore({
-        ...pill.exploreParams,
-        ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
-      });
-    }
+  };
+
+  const openEventsDirectory = (filter: EventsDirectoryFilter) => {
+    setEventsDirFilter(filter);
+    setEventsDirOpen(true);
   };
 
   const handleToggleSearch = (open: boolean) => {
@@ -450,6 +466,24 @@ export function DiscoverScreen({
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.chipsRow}
         >
+          {activeDistrictName ? (
+            <SpringPressable
+              onPress={() => {
+                LayoutAnimation.configureNext(PILL_SPRING_LAYOUT);
+                setSelectedDistrictId(null);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`Clear district filter ${activeDistrictName}`}
+              style={[styles.chip, styles.chipActive]}
+            >
+              <AppIcon name="map-pin" size={13} color="#FFFFFF" strokeWidth={2.3} />
+              <Text style={[styles.chipLabel, styles.chipLabelActive]}>
+                {activeDistrictName}
+              </Text>
+              <AppIcon name="x" size={13} color="#FFFFFF" strokeWidth={2.4} />
+            </SpringPressable>
+          ) : null}
+
           {HOME_CATEGORY_PILLS.map((pill) => {
             const active = activePill === pill.id;
             return (
@@ -563,16 +597,25 @@ export function DiscoverScreen({
         ) : null}
 
         {/* Band 2: 2-up peeking Hero Carousel — Verified Farms */}
+        {showVerifiedFarms ? (
         <View style={styles.sectionBlock}>
           <AirbnbSectionHeader
             title={
-              activeDistrictName
-                ? locale === 'ta'
-                  ? `${activeDistrictName} பண்ணைகள்`
-                  : `Verified farms in ${activeDistrictName}`
-                : locale === 'ta'
-                  ? 'சரிபார்க்கப்பட்ட பண்ணைகள்'
-                  : 'Verified farms in Tamil Nadu'
+              activePill === 'farm-stay'
+                ? activeDistrictName
+                  ? locale === 'ta'
+                    ? `${activeDistrictName} தங்குமிடப் பண்ணைகள்`
+                    : `Farm stays in ${activeDistrictName}`
+                  : locale === 'ta'
+                    ? 'பண்ணை தங்குமிடங்கள்'
+                    : 'Verified farm stays'
+                : activeDistrictName
+                  ? locale === 'ta'
+                    ? `${activeDistrictName} பண்ணைகள்`
+                    : `Verified farms in ${activeDistrictName}`
+                  : locale === 'ta'
+                    ? 'சரிபார்க்கப்பட்ட பண்ணைகள்'
+                    : 'Verified farms in Tamil Nadu'
             }
             subtitle={
               locale === 'ta'
@@ -580,7 +623,10 @@ export function DiscoverScreen({
                 : 'Inspected working farms & authentic village hosts'
             }
             onSeeAll={() =>
-              onOpenExplore(selectedDistrictId ? { districtId: selectedDistrictId } : {})
+              onOpenExplore({
+                ...(activePill === 'farm-stay' ? { hasFarmStay: true } : {}),
+                ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
+              })
             }
             accessibilityLabel="See all verified farms"
           />
@@ -593,13 +639,17 @@ export function DiscoverScreen({
             <View style={styles.statePad}>
               <ErrorState message={errorMsg} onRetry={() => void loadData(false)} />
             </View>
-          ) : farms.length === 0 ? (
+          ) : displayedFarms.length === 0 ? (
             <View style={styles.statePad}>
               <EmptyState
-                title="No verified farms found"
-                description="Try another district or browse all live locations."
-                actionLabel="Reset District"
-                onAction={() => setSelectedDistrictId(null)}
+                title={activePill === 'farm-stay' ? 'No farm stays found here' : 'No verified farms found'}
+                description="Try another district or switch back to All."
+                actionLabel="Reset Filters"
+                onAction={() => {
+                  LayoutAnimation.configureNext(PILL_SPRING_LAYOUT);
+                  setActivePill('all');
+                  setSelectedDistrictId(null);
+                }}
               />
             </View>
           ) : (
@@ -611,7 +661,7 @@ export function DiscoverScreen({
               snapToAlignment="start"
               contentContainerStyle={styles.horizontalList}
             >
-              {farms.map((farm) => {
+              {displayedFarms.map((farm) => {
                 const farmName = pickBilingualText({ en: farm.name, ta: farm.nameTa }, locale);
                 const locationLabel =
                   farm.city?.trim() ||
@@ -681,8 +731,10 @@ export function DiscoverScreen({
             </ScrollView>
           )}
         </View>
+        ) : null}
 
         {/* Band 3: Upcoming Farm Events */}
+        {showFarmEvents ? (
         <View style={styles.sectionBlock}>
           <AirbnbSectionHeader
             title={locale === 'ta' ? 'வரவிருக்கும் பண்ணை நிகழ்வுகள்' : 'Upcoming farm events'}
@@ -691,12 +743,7 @@ export function DiscoverScreen({
                 ? 'திருவிழாக்கள், விளையாட்டுகள் & விருந்துகள்'
                 : 'Festivals, rural games & seasonal feasts'
             }
-            onSeeAll={() =>
-              onOpenExplore({
-                groupVisitSuitable: true,
-                ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
-              })
-            }
+            onSeeAll={() => openEventsDirectory('EVENTS')}
             accessibilityLabel="See all farm events"
           />
           {farmEvents.length > 0 ? (
@@ -713,8 +760,10 @@ export function DiscoverScreen({
             </Text>
           )}
         </View>
+        ) : null}
 
         {/* Band 4: Learn Farming Workshops */}
+        {showWorkshops ? (
         <View style={styles.sectionBlock}>
           <AirbnbSectionHeader
             title={locale === 'ta' ? 'விவசாயம் கற்க' : 'Learn farming workshops'}
@@ -723,12 +772,7 @@ export function DiscoverScreen({
                 ? 'நேரடி இயற்கை விவசாயப் பயிற்சிகள்'
                 : 'Hands-on organic & kitchen garden sessions'
             }
-            onSeeAll={() =>
-              onOpenExplore({
-                search: 'organic',
-                ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
-              })
-            }
+            onSeeAll={() => openEventsDirectory('WORKSHOP')}
             accessibilityLabel="See all farming workshops"
           />
           {workshopEvents.length > 0 ? (
@@ -746,9 +790,10 @@ export function DiscoverScreen({
             </Text>
           )}
         </View>
+        ) : null}
 
         {/* Band 5: Farm Stays & Group Visits */}
-        {staysAndGroups.length > 0 ? (
+        {showStaysAndGroups && staysAndGroups.length > 0 ? (
           <View style={styles.sectionBlock}>
             <AirbnbSectionHeader
               title={locale === 'ta' ? 'தங்குமிடம் & குழுப் பயணங்கள்' : 'Stays & group hosts'}
@@ -759,7 +804,7 @@ export function DiscoverScreen({
               }
               onSeeAll={() =>
                 onOpenExplore({
-                  hasFarmStay: true,
+                  stayOrGroup: true,
                   ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
                 })
               }
@@ -827,6 +872,19 @@ export function DiscoverScreen({
           setDistrictSheetOpen(false);
         }}
         onClose={() => setDistrictSheetOpen(false)}
+      />
+
+      <EventsDirectoryModal
+        open={eventsDirOpen}
+        locale={locale}
+        districts={districts}
+        initialDistrictId={selectedDistrictId ?? ''}
+        initialFilter={eventsDirFilter}
+        onSelectEvent={(ev) => {
+          setEventsDirOpen(false);
+          setSelectedEvent(ev);
+        }}
+        onClose={() => setEventsDirOpen(false)}
       />
 
       {/* Event Details Modal */}

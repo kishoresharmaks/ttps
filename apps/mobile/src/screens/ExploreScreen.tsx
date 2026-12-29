@@ -48,6 +48,7 @@ export interface ExploreInitialParams {
   hasDining?: boolean;
   hasFarmStay?: boolean;
   groupVisitSuitable?: boolean;
+  stayOrGroup?: boolean;
 }
 
 export interface ExploreScreenProps {
@@ -200,6 +201,7 @@ export function ExploreScreen({ locale, initialParams, onOpenFarm }: ExploreScre
   const [groupVisitSuitable, setGroupVisitSuitable] = useState(
     initialParams?.groupVisitSuitable ?? false,
   );
+  const [stayOrGroup, setStayOrGroup] = useState(initialParams?.stayOrGroup ?? false);
 
   const [districts, setDistricts] = useState<MobileDistrictItem[]>([]);
   const [categories, setCategories] = useState<MobileCatalogueItem[]>([]);
@@ -233,6 +235,7 @@ export function ExploreScreen({ locale, initialParams, onOpenFarm }: ExploreScre
     setHasDining(Boolean(initialParams.hasDining));
     setHasFarmStay(Boolean(initialParams.hasFarmStay));
     setGroupVisitSuitable(Boolean(initialParams.groupVisitSuitable));
+    setStayOrGroup(Boolean(initialParams.stayOrGroup));
   }, [initialParams]);
 
   useEffect(() => {
@@ -279,19 +282,22 @@ export function ExploreScreen({ locale, initialParams, onOpenFarm }: ExploreScre
             districtId: districtId || undefined,
             categoryCode: categoryCode || undefined,
             hasDining: hasDining || undefined,
-            hasFarmStay: hasFarmStay || undefined,
-            groupVisitSuitable: groupVisitSuitable || undefined,
+            hasFarmStay: stayOrGroup ? undefined : hasFarmStay || undefined,
+            groupVisitSuitable: stayOrGroup ? undefined : groupVisitSuitable || undefined,
             cursor: append ? opts?.cursor : undefined,
-            limit: PAGE_LIMIT,
+            limit: stayOrGroup ? 50 : PAGE_LIMIT,
           },
           controller.signal,
         );
 
         if (seq !== requestSeqRef.current) return;
+        const filteredItems = stayOrGroup
+          ? page.items.filter((item) => item.hasFarmStay || item.groupVisitSuitable)
+          : page.items;
         setFarms((prev) => {
-          if (!append) return page.items;
+          if (!append) return filteredItems;
           const seen = new Set(prev.map((item) => item.id));
-          return [...prev, ...page.items.filter((item) => !seen.has(item.id))];
+          return [...prev, ...filteredItems.filter((item) => !seen.has(item.id))];
         });
         setPagination(page.pagination);
       } catch (err) {
@@ -305,7 +311,15 @@ export function ExploreScreen({ locale, initialParams, onOpenFarm }: ExploreScre
         }
       }
     },
-    [debouncedSearch, districtId, categoryCode, hasDining, hasFarmStay, groupVisitSuitable],
+    [
+      debouncedSearch,
+      districtId,
+      categoryCode,
+      hasDining,
+      hasFarmStay,
+      groupVisitSuitable,
+      stayOrGroup,
+    ],
   );
 
   useEffect(() => {
@@ -328,7 +342,8 @@ export function ExploreScreen({ locale, initialParams, onOpenFarm }: ExploreScre
     (categoryCode ? 1 : 0) +
     (hasDining ? 1 : 0) +
     (hasFarmStay ? 1 : 0) +
-    (groupVisitSuitable ? 1 : 0);
+    (groupVisitSuitable ? 1 : 0) +
+    (stayOrGroup ? 1 : 0);
   const hasActiveFilters = Boolean(searchInput.trim() || activeFilterCount > 0);
 
   function handleClearFilters() {
@@ -339,6 +354,7 @@ export function ExploreScreen({ locale, initialParams, onOpenFarm }: ExploreScre
     setHasDining(false);
     setHasFarmStay(false);
     setGroupVisitSuitable(false);
+    setStayOrGroup(false);
   }
 
   const featuredFarms = useMemo(
