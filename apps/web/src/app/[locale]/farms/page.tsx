@@ -1,4 +1,5 @@
 import { getTranslations, pickBilingualText, resolveLocale } from '@ttps/shared';
+import type { Metadata } from 'next';
 import { ChevronDown, Home, Search, Sprout, Star, Users, Utensils } from 'lucide-react';
 import Link from 'next/link';
 import {
@@ -17,7 +18,57 @@ import {
   resolvePublicMediaUrl,
 } from '../../../lib/public-api';
 
+const SITE_URL = (process.env['NEXT_PUBLIC_SITE_URL'] ?? 'https://thathathotam.com').replace(
+  /\/+$/,
+  '',
+);
+
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale: rawLocale } = await params;
+  const locale = resolveLocale(rawLocale);
+  const isTa = locale === 'ta';
+  const title = isTa
+    ? 'சரிபார்க்கப்பட்ட தமிழ்நாடு பண்ணைகள் | தாத்தா தோட்டம்'
+    : 'Verified Farms in Tamil Nadu — Stays & Dining | TTPS';
+  const description = isTa
+    ? 'ஈரோடு, கோயம்புத்தூர், சேலம், தஞ்சாவூர், மதுரை உள்ளிட்ட தமிழ்நாடு மாவட்டங்களில் உள்ள சரிபார்க்கப்பட்ட பண்ணைகளைத் தேடுங்கள்.'
+    : 'Browse verified working farms, farm stays, and Patti Samayal village dining across Erode, Coimbatore, Salem, Thanjavur, and Madurai in Tamil Nadu.';
+  const canonicalUrl = `${SITE_URL}/${locale}/farms`;
+  const ogImage = `${SITE_URL}/images/hero-village.jpg`;
+
+  return {
+    title,
+    description,
+    alternates: {
+      canonical: canonicalUrl,
+      languages: {
+        en: `${SITE_URL}/en/farms`,
+        ta: `${SITE_URL}/ta/farms`,
+        'x-default': `${SITE_URL}/en/farms`,
+      },
+    },
+    openGraph: {
+      type: 'website',
+      url: canonicalUrl,
+      locale: isTa ? 'ta_IN' : 'en_IN',
+      title,
+      description,
+      images: [{ url: ogImage, alt: title }],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: [ogImage],
+    },
+  };
+}
 
 export default async function PublicFarmsCatalogPage({
   params,

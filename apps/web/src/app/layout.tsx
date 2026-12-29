@@ -40,23 +40,61 @@ export async function generateMetadata(): Promise<Metadata> {
     // Graceful fallback to defaults during static build / API downtime
   }
 
-  const favicon = resolveAssetUrl(apiUrl, branding.faviconUrl);
-  const ogImage = resolveAssetUrl(apiUrl, branding.ogImageUrl);
+  const siteUrl = (
+    branding.canonicalBaseUrl ||
+    process.env['NEXT_PUBLIC_SITE_URL'] ||
+    'https://thathathotam.com'
+  ).replace(/\/+$/, '');
+  const rawTitle = branding.siteTitle?.trim() || 'TTPS';
+  const title =
+    rawTitle.length < 20
+      ? `${rawTitle} — Thatha Thottam · Tamil Nadu Farm Experiences`
+      : rawTitle;
+  const description =
+    branding.metaDescription?.trim() ||
+    'Discover verified Tamil Nadu farms, book village experiences and farm stays, enjoy Patti Samayal dining, and connect directly with local farmers.';
+  const favicon = resolveAssetUrl(apiUrl, branding.faviconUrl) || `${siteUrl}/icon.svg`;
+  const ogImage = resolveAssetUrl(apiUrl, branding.ogImageUrl) || `${siteUrl}/images/hero-village.jpg`;
 
   return {
-    title: branding.siteTitle,
-    description: branding.metaDescription,
+    title,
+    description,
     ...(branding.metaKeywords
       ? { keywords: branding.metaKeywords.split(',').map((k) => k.trim()).filter(Boolean) }
-      : {}),
-    ...(branding.canonicalBaseUrl
-      ? { metadataBase: new URL(branding.canonicalBaseUrl) }
-      : {}),
-    ...(favicon ? { icons: { icon: favicon, shortcut: favicon, apple: favicon } } : {}),
+      : {
+          keywords: [
+            'Tamil Nadu farm stay',
+            'village experience Tamil Nadu',
+            'Thatha Thottam',
+            'Patti Samayal',
+            'organic farm visit',
+            'farm events Tamil Nadu',
+          ],
+        }),
+    metadataBase: new URL(siteUrl),
+    robots: {
+      index: true,
+      follow: true,
+      googleBot: {
+        index: true,
+        follow: true,
+        'max-image-preview': 'large',
+        'max-snippet': -1,
+      },
+    },
+    icons: { icon: favicon, shortcut: favicon, apple: favicon },
     openGraph: {
-      title: branding.siteTitle,
-      description: branding.metaDescription,
-      ...(ogImage ? { images: [{ url: ogImage }] } : {}),
+      type: 'website',
+      siteName: 'TTPS — Thatha Thottam · Patti Samayal',
+      title,
+      description,
+      images: [{ url: ogImage, alt: 'TTPS verified Tamil Nadu farm experience' }],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: [ogImage],
     },
   };
 }

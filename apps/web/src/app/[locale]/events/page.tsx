@@ -1,4 +1,5 @@
 import { FARM_EVENT_CATEGORIES, FarmEventCategory, resolveLocale } from '@ttps/shared';
+import type { Metadata } from 'next';
 import {
   CustomerHeader,
   CustomerMeadowFooter,
@@ -8,7 +9,57 @@ import {
 import { EventsDirectoryClient } from '../../../components/PublicEventsShowcase';
 import { fetchLiveDistricts, fetchPublicEvents } from '../../../lib/public-api';
 
+const SITE_URL = (process.env['NEXT_PUBLIC_SITE_URL'] ?? 'https://thathathotam.com').replace(
+  /\/+$/,
+  '',
+);
+
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale: rawLocale } = await params;
+  const locale = resolveLocale(rawLocale);
+  const isTa = locale === 'ta';
+  const title = isTa
+    ? 'பண்ணை நிகழ்வுகள் & விவசாயப் பயிற்சிகள் | தாத்தா தோட்டம்'
+    : 'Farm Events & Farming Workshops in Tamil Nadu | TTPS';
+  const description = isTa
+    ? 'கிராமிய திருவிழாக்கள், 90ஸ் விளையாட்டுகள், கெடா விருந்து மற்றும் நேரடி இயற்கை விவசாயப் பயிற்சிகளைக் கண்டறியுங்கள்.'
+    : "Explore village festivals, 90's games, Keda Virundhu feasts, and hands-on organic farming workshops hosted across verified Tamil Nadu farms.";
+  const canonicalUrl = `${SITE_URL}/${locale}/events`;
+  const ogImage = `${SITE_URL}/images/hero-village.jpg`;
+
+  return {
+    title,
+    description,
+    alternates: {
+      canonical: canonicalUrl,
+      languages: {
+        en: `${SITE_URL}/en/events`,
+        ta: `${SITE_URL}/ta/events`,
+        'x-default': `${SITE_URL}/en/events`,
+      },
+    },
+    openGraph: {
+      type: 'website',
+      url: canonicalUrl,
+      locale: isTa ? 'ta_IN' : 'en_IN',
+      title,
+      description,
+      images: [{ url: ogImage, alt: title }],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: [ogImage],
+    },
+  };
+}
 
 export default async function EventsPage({
   params,
