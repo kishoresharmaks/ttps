@@ -7,6 +7,8 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
+  Keyboard,
+  LayoutAnimation,
   Linking,
   Modal,
   Platform,
@@ -16,8 +18,20 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  UIManager,
   View,
 } from 'react-native';
+
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
+
+const PILL_SPRING_LAYOUT = {
+  duration: 240,
+  create: { type: LayoutAnimation.Types.easeInEaseOut, property: LayoutAnimation.Properties.opacity },
+  update: { type: LayoutAnimation.Types.spring, springDamping: 0.86 },
+  delete: { type: LayoutAnimation.Types.easeInEaseOut, property: LayoutAnimation.Properties.opacity },
+};
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FarmImage } from '../components/FarmImage';
 import { DistrictPickerSheet, getCoverMediaUrl } from '../components/home';
@@ -320,9 +334,19 @@ export function DiscoverScreen({
     }
   };
 
+  const handleToggleSearch = (open: boolean) => {
+    LayoutAnimation.configureNext(PILL_SPRING_LAYOUT);
+    setSearchOpen(open);
+    if (!open) {
+      Keyboard.dismiss();
+    }
+  };
+
   const handleSearchSubmit = () => {
     const trimmed = searchText.trim();
+    LayoutAnimation.configureNext(PILL_SPRING_LAYOUT);
     setSearchOpen(false);
+    Keyboard.dismiss();
     onOpenExplore({
       ...(trimmed ? { search: trimmed } : {}),
       ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
@@ -335,48 +359,48 @@ export function DiscoverScreen({
 
   return (
     <View style={styles.screen}>
-      {/* Clean Airbnb-inspired elevated search bar header */}
-      <View style={[styles.topHeader, { paddingTop: Math.max(insets.top, 12) + 6 }]}>
-        <View style={styles.searchPill}>
-          <Pressable
-            onPress={() => setSearchOpen((prev) => !prev)}
-            accessibilityRole="button"
-            accessibilityLabel="Start your search"
-            style={styles.searchPillMain}
-          >
-            <AppIcon name="search" size={18} color={FOREST_GREEN} strokeWidth={2.4} />
-            <View style={styles.searchPillTextWrap}>
-              <Text style={styles.searchPillTitle} numberOfLines={1}>
-                {searchText.trim()
-                  ? searchText.trim()
-                  : locale === 'ta'
-                    ? 'தேடலைத் தொடங்கவும்'
-                    : 'Start your search'}
-              </Text>
-              <Text style={styles.searchPillSub} numberOfLines={1}>
-                {activeDistrictName
-                  ? `${activeDistrictName} · ${locale === 'ta' ? 'மாவட்டம் மாற்றவும்' : 'Change district'}`
-                  : locale === 'ta'
-                    ? 'அனைத்து மாவட்டங்கள் · பண்ணை · உணவு'
-                    : 'All districts · Farms · Stays · Events'}
-              </Text>
-            </View>
-          </Pressable>
+      {/* Clean Airbnb-inspired single morphing search pill header */}
+      <View style={styles.topHeader}>
+        <View style={[styles.searchPill, searchOpen ? styles.searchPillExpanded : undefined]}>
+          {!searchOpen ? (
+            <>
+              <Pressable
+                onPress={() => handleToggleSearch(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Start your search"
+                style={styles.searchPillMain}
+              >
+                <AppIcon name="search" size={18} color={FOREST_GREEN} strokeWidth={2.4} />
+                <View style={styles.searchPillTextWrap}>
+                  <Text style={styles.searchPillTitle} numberOfLines={1}>
+                    {searchText.trim()
+                      ? searchText.trim()
+                      : locale === 'ta'
+                        ? 'தேடலைத் தொடங்கவும்'
+                        : 'Start your search'}
+                  </Text>
+                  <Text style={styles.searchPillSub} numberOfLines={1}>
+                    {activeDistrictName
+                      ? `${activeDistrictName} · ${locale === 'ta' ? 'மாவட்டம் மாற்றவும்' : 'Change district'}`
+                      : locale === 'ta'
+                        ? 'அனைத்து மாவட்டங்கள் · பண்ணை · உணவு'
+                        : 'All districts · Farms · Stays · Events'}
+                  </Text>
+                </View>
+              </Pressable>
 
-          <Pressable
-            onPress={() => onChangeLocale(locale === 'en' ? 'ta' : 'en')}
-            accessibilityRole="button"
-            accessibilityLabel="Switch language"
-            style={styles.langPillBtn}
-          >
-            <Text style={styles.langPillText}>{locale === 'en' ? 'த' : 'EN'}</Text>
-          </Pressable>
-        </View>
-
-        {searchOpen ? (
-          <View style={styles.expandedSearchRow}>
-            <View style={styles.inlineInputWrap}>
-              <AppIcon name="search" size={16} color={TEXT_SECONDARY} strokeWidth={2.2} />
+              <Pressable
+                onPress={() => onChangeLocale(locale === 'en' ? 'ta' : 'en')}
+                accessibilityRole="button"
+                accessibilityLabel="Switch language"
+                style={styles.langPillBtn}
+              >
+                <Text style={styles.langPillText}>{locale === 'en' ? 'த' : 'EN'}</Text>
+              </Pressable>
+            </>
+          ) : (
+            <View style={styles.searchExpandedInside}>
+              <AppIcon name="search" size={17} color={FOREST_GREEN} strokeWidth={2.4} />
               <TextInput
                 value={searchText}
                 onChangeText={setSearchText}
@@ -384,30 +408,41 @@ export function DiscoverScreen({
                 returnKeyType="search"
                 autoFocus
                 placeholder={
-                  locale === 'ta' ? 'பண்ணை, கிராமம், உணவு தேடுக…' : 'Search farms, villages, food…'
+                  locale === 'ta' ? 'பண்ணை, கிராமம், உணவு…' : 'Search farms, villages, food…'
                 }
                 placeholderTextColor={TEXT_SECONDARY}
                 style={styles.inlineInput}
+                accessibilityLabel="Search farms, villages, or food"
               />
-              {searchText.length > 0 ? (
-                <Pressable onPress={() => setSearchText('')} hitSlop={8}>
-                  <AppIcon name="x" size={14} color={TEXT_SECONDARY} strokeWidth={2.2} />
-                </Pressable>
-              ) : null}
+              <SpringPressable
+                onPress={() => setDistrictSheetOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Filter by district"
+                style={styles.districtChipInside}
+              >
+                <AppIcon name="map-pin" size={13} color={FOREST_GREEN} strokeWidth={2.4} />
+                <Text style={styles.districtChipInsideText} numberOfLines={1}>
+                  {activeDistrictName ?? (locale === 'ta' ? 'மாவட்டம்' : 'District')}
+                </Text>
+              </SpringPressable>
+              <Pressable
+                onPress={() => {
+                  if (searchText.length > 0) {
+                    setSearchText('');
+                  } else {
+                    handleToggleSearch(false);
+                  }
+                }}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel={searchText.length > 0 ? 'Clear search' : 'Close search'}
+                style={styles.closeSearchBtn}
+              >
+                <AppIcon name="x" size={15} color={TEXT_PRIMARY} strokeWidth={2.4} />
+              </Pressable>
             </View>
-            <SpringPressable
-              onPress={() => setDistrictSheetOpen(true)}
-              accessibilityRole="button"
-              accessibilityLabel="Filter by district"
-              style={styles.districtBtn}
-            >
-              <AppIcon name="map-pin" size={15} color={FOREST_GREEN} strokeWidth={2.3} />
-              <Text style={styles.districtBtnText} numberOfLines={1}>
-                {activeDistrictName ?? (locale === 'ta' ? 'மாவட்டம்' : 'District')}
-              </Text>
-            </SpringPressable>
-          </View>
-        ) : null}
+          )}
+        </View>
 
         {/* Airbnb-style elevated horizontal category chips */}
         <ScrollView
@@ -952,19 +987,20 @@ const styles = StyleSheet.create({
     backgroundColor: CANVAS_WHITE,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: HAIRLINE,
+    paddingTop: 10,
     paddingBottom: 10,
-    gap: 12,
+    gap: 10,
   },
   searchPill: {
     marginHorizontal: 16,
-    minHeight: 58,
-    borderRadius: 32,
+    minHeight: 56,
+    borderRadius: 30,
     backgroundColor: CANVAS_WHITE,
     borderWidth: 1,
     borderColor: '#EBE8E2',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingLeft: 18,
+    paddingLeft: 16,
     paddingRight: 10,
     gap: 10,
     ...Platform.select({
@@ -978,6 +1014,40 @@ const styles = StyleSheet.create({
         elevation: 4,
       },
     }),
+  },
+  searchPillExpanded: {
+    borderColor: FOREST_GREEN,
+    paddingRight: 8,
+  },
+  searchExpandedInside: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 6,
+  },
+  districtChipInside: {
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: FOREST_SOFT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 9,
+    gap: 4,
+    maxWidth: 104,
+  },
+  districtChipInsideText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: FOREST_GREEN,
+  },
+  closeSearchBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F3F2EE',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   searchPillMain: {
     flex: 1,
