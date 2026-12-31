@@ -1,12 +1,13 @@
 import { Body, Controller, Get, Inject, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { AddCustomerTripStopRequest, addCustomerTripStopSchema, CreateCustomerTripRequest, createCustomerTripSchema, CreateGroupProgramRequest, createGroupProgramRequestSchema, RespondGroupProgramRequest, respondGroupProgramRequestSchema, reorderCustomerTripStopsSchema } from '@ttps/shared';
+import { AddCustomerTripStopRequest, addCustomerTripStopSchema, CheckoutGroupProgramRequest, checkoutGroupProgramSchema, CreateCustomerTripRequest, createCustomerTripSchema, CreateGroupProgramRequest, createGroupProgramRequestSchema, DeclineGroupProgramRequest, declineGroupProgramRequestSchema, RespondGroupProgramRequest, respondGroupProgramRequestSchema, reorderCustomerTripStopsSchema } from '@ttps/shared';
 import { z } from 'zod';
 import type { Request } from 'express';
 import { AuthenticatedUser } from '../auth/auth.types';
 import { CurrentUser, RequireRoles } from '../auth/decorators';
 import { RequestMeta } from '../auth/auth.service';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { GroupCheckoutService } from './group-checkout.service';
 import { Phase3Service } from './phase3.service';
 
 function extractMeta(req: Request): RequestMeta { return { ipAddress: req.ip, userAgent: req.headers['user-agent'] }; }
@@ -16,7 +17,10 @@ function extractMeta(req: Request): RequestMeta { return { ipAddress: req.ip, us
 @RequireRoles('CUSTOMER')
 @Controller('customer')
 export class CustomerPhase3Controller {
-  constructor(@Inject(Phase3Service) private readonly service: Phase3Service) {}
+  constructor(
+    @Inject(Phase3Service) private readonly service: Phase3Service,
+    @Inject(GroupCheckoutService) private readonly groupCheckoutService: GroupCheckoutService,
+  ) {}
 
   @Post('group-program-requests')
   createGroupRequest(@CurrentUser() actor: AuthenticatedUser, @Body(new ZodValidationPipe(createGroupProgramRequestSchema)) dto: CreateGroupProgramRequest) { return this.service.createGroupRequest(actor.userId, dto); }
@@ -24,6 +28,24 @@ export class CustomerPhase3Controller {
   listGroupRequests(@CurrentUser() actor: AuthenticatedUser) { return this.service.listCustomerGroupRequests(actor.userId); }
   @Post('group-program-requests/:id/accept')
   acceptQuote(@CurrentUser() actor: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) { return this.service.acceptGroupQuote(actor.userId, id); }
+  @Post('group-program-requests/:id/decline')
+  declineQuote(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(declineGroupProgramRequestSchema)) dto: DeclineGroupProgramRequest,
+    @Req() req: Request,
+  ) {
+    return this.service.declineGroupQuote(actor.userId, id, dto, extractMeta(req));
+  }
+  @Post('group-program-requests/:id/checkout')
+  checkoutGroupRequest(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(checkoutGroupProgramSchema)) dto: CheckoutGroupProgramRequest,
+    @Req() req: Request,
+  ) {
+    return this.groupCheckoutService.checkoutGroupProgramRequest(actor.userId, id, dto, extractMeta(req));
+  }
   @Post('group-program-requests/:id/bookings/:bookingId')
   linkGroupBooking(@CurrentUser() actor: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string, @Param('bookingId', ParseUUIDPipe) bookingId: string) { return this.service.linkGroupBooking(actor.userId, id, bookingId); }
 

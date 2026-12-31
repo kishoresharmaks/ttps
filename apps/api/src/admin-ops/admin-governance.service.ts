@@ -16,7 +16,8 @@ import {
   UpsertCatalogueItemRequest,
   UpsertFranchiseComplianceRequest,
 } from '@ttps/shared';
-import { Prisma, PrismaClient } from '../../generated/prisma/client';
+import { JsonNull } from '@prisma/client/runtime/client';
+import type { Prisma, PrismaClient } from '../../generated/prisma/client';
 import { RequestMeta } from '../auth/auth.service';
 import { AuthenticatedUser } from '../auth/auth.types';
 import { paginateDateIdKeyset } from '../common/cursor-pagination';
@@ -103,6 +104,7 @@ export class AdminGovernanceService {
           code: dto.code,
           labelEn: dto.labelEn,
           labelTa: dto.labelTa ?? null,
+          imageUrl: dto.imageUrl ?? null,
           sortOrder: dto.sortOrder,
           isActive: true,
         },
@@ -165,6 +167,7 @@ export class AdminGovernanceService {
           ...(dto.code !== undefined ? { code: dto.code } : {}),
           ...(dto.labelEn !== undefined ? { labelEn: dto.labelEn } : {}),
           ...(dto.labelTa !== undefined ? { labelTa: dto.labelTa ? dto.labelTa : null } : {}),
+          ...(dto.imageUrl !== undefined ? { imageUrl: dto.imageUrl ? dto.imageUrl : null } : {}),
           ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
           ...(dto.sortOrder !== undefined ? { sortOrder: dto.sortOrder } : {}),
         },
@@ -528,7 +531,7 @@ export class AdminGovernanceService {
                 trainingStatus: existing.trainingStatus,
                 inspectionOutcome: existing.inspectionOutcome,
               }
-            : Prisma.JsonNull,
+            : JsonNull,
           newState: { partnerUserId, ...dto },
           reason: dto.correctiveActionNotes ?? dto.territoryNotes ?? 'Franchise compliance record updated',
           ipAddress: meta.ipAddress ?? null,

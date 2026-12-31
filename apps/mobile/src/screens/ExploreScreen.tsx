@@ -37,6 +37,8 @@ import {
   fetchMobileCatalogues,
   fetchMobileDistricts,
   fetchMobileFarmsPage,
+  recordMobileFarmClick,
+  recordMobileSearchImpressions,
   trackMobileEvent,
 } from '../mobile-api';
 import { colors, radius, shadows, spacing } from '../theme';
@@ -155,6 +157,7 @@ function CategoryPickerSheet({
 
           {categories.map((cat) => {
             const active = selectedCode === cat.code;
+            const catLabel = pickBilingualText({ en: cat.labelEn, ta: cat.labelTa }, locale);
             return (
               <Pressable
                 key={cat.id}
@@ -166,16 +169,49 @@ function CategoryPickerSheet({
                 accessibilityState={{ checked: active }}
                 style={[sheetStyles.option, active ? sheetStyles.optionActive : undefined]}
               >
-                <View style={[sheetStyles.iconCircle, active ? sheetStyles.iconCircleActive : undefined]}>
-                  <AppIcon
-                    name={getCategoryIconName(cat.code)}
-                    size={18}
-                    color={active ? colors.textOnPrimary : colors.deepHarvestGreen}
-                    strokeWidth={2}
-                  />
-                </View>
+                {cat.imageUrl ? (
+                  <View
+                    style={{
+                      width: 56,
+                      height: 42,
+                      borderRadius: 10,
+                      overflow: 'hidden',
+                      borderWidth: 1,
+                      borderColor: active ? colors.deepHarvestGreen : colors.sandSurface,
+                      backgroundColor: colors.sandSurface,
+                    }}
+                  >
+                    <FarmImage
+                      url={cat.imageUrl}
+                      fallbackTitle={catLabel}
+                      aspectRatio={4 / 3}
+                      borderRadius={9}
+                      style={{ width: 56 }}
+                    />
+                  </View>
+                ) : (
+                  <View
+                    style={{
+                      width: 56,
+                      height: 42,
+                      borderRadius: 10,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: active ? colors.deepHarvestGreen : colors.sandSurface,
+                      borderWidth: 1,
+                      borderColor: active ? colors.deepHarvestGreen : colors.sandSurface,
+                    }}
+                  >
+                    <AppIcon
+                      name={getCategoryIconName(cat.code)}
+                      size={18}
+                      color={active ? colors.textOnPrimary : colors.deepHarvestGreen}
+                      strokeWidth={2}
+                    />
+                  </View>
+                )}
                 <AppText variant="label" color="textPrimary" style={sheetStyles.flexOne}>
-                  {pickBilingualText({ en: cat.labelEn, ta: cat.labelTa }, locale)}
+                  {catLabel}
                 </AppText>
                 {active ? (
                   <AppIcon name="check-circle" size={20} color={colors.deepHarvestGreen} strokeWidth={2.2} />
@@ -294,6 +330,18 @@ export function ExploreScreen({ locale, initialParams, onOpenFarm }: ExploreScre
         const filteredItems = stayOrGroup
           ? page.items.filter((item) => item.hasFarmStay || item.groupVisitSuitable)
           : page.items;
+        if (!append && filteredItems.length > 0) {
+          recordMobileSearchImpressions({
+            searchSessionId: `exp_${Date.now()}_${seq}`,
+            districtId: districtId || undefined,
+            items: filteredItems.slice(0, 20).map((item, idx) => ({
+              farmId: item.id,
+              campaignId: item.campaignId ?? null,
+              placementType: item.isSponsored ? 'SPONSORED' : 'ORGANIC',
+              position: item.searchPosition ?? idx + 1,
+            })),
+          });
+        }
         setFarms((prev) => {
           if (!append) return filteredItems;
           const seen = new Set(prev.map((item) => item.id));
@@ -684,7 +732,16 @@ export function ExploreScreen({ locale, initialParams, onOpenFarm }: ExploreScre
 
                 return (
                   <View key={farm.id} style={[styles.farmCard, shadows.card]}>
-                    <Pressable onPress={() => onOpenFarm(farm.slug)}>
+                    <Pressable
+                      onPress={() => {
+                        recordMobileFarmClick({
+                          farmId: farm.id,
+                          campaignId: farm.campaignId ?? null,
+                          clickSource: farm.isSponsored ? 'SPONSORED_SEARCH' : 'ORGANIC_SEARCH',
+                        });
+                        onOpenFarm(farm.slug);
+                      }}
+                    >
                       <View style={styles.mediaWrap}>
                         <FarmImage
                           url={getCoverMediaUrl(farm)}
@@ -692,17 +749,25 @@ export function ExploreScreen({ locale, initialParams, onOpenFarm }: ExploreScre
                           aspectRatio={16 / 10}
                           borderRadius={0}
                         />
-                        <View style={styles.verifiedBadge}>
-                          <AppIcon
-                            name="shield-check"
-                            size={13}
-                            color={colors.deepHarvestGreen}
-                            strokeWidth={2.4}
-                          />
-                          <AppText variant="caption" color="deepHarvestGreen">
-                            Verified
-                          </AppText>
-                        </View>
+                        {farm.isSponsored ? (
+                          <View style={styles.promotedBadge}>
+                            <AppText variant="caption" color="textOnPrimary" style={styles.promotedBadgeText}>
+                              {farm.sponsoredLabel ?? 'Promoted'}
+                            </AppText>
+                          </View>
+                        ) : (
+                          <View style={styles.verifiedBadge}>
+                            <AppIcon
+                              name="shield-check"
+                              size={13}
+                              color={colors.deepHarvestGreen}
+                              strokeWidth={2.4}
+                            />
+                            <AppText variant="caption" color="deepHarvestGreen">
+                              Verified
+                            </AppText>
+                          </View>
+                        )}
                         {farm.hasDining || farm.hasFarmStay ? (
                           <View style={styles.photoMoodPill}>
                             <AppIcon
@@ -961,6 +1026,22 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     paddingHorizontal: 10,
     paddingVertical: 5,
+  },
+  promotedBadge: {
+    position: 'absolute',
+    top: 12,
+    left: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.deepHarvestGreen,
+    borderRadius: radius.pill,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+  },
+  promotedBadgeText: {
+    fontWeight: '700',
+    letterSpacing: 0.3,
   },
   photoMoodPill: {
     position: 'absolute',

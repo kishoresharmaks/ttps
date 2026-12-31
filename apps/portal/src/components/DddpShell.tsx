@@ -89,6 +89,48 @@ export function DddpShell({
       ]
     : [
         {
+          id: 'farm-management',
+          label: 'Farm Management',
+          defaultOpen: true,
+          items: [
+            {
+              href: '/dddp/verifications',
+              label: 'District Farms',
+              icon: <MapPinIcon size={15} weight="duotone" />,
+            },
+            {
+              href: '/dddp/verifications?status=PENDING_DDDP_VERIFICATION',
+              label: 'Pending Verification',
+              icon: <ClipboardTextIcon size={15} weight="duotone" />,
+            },
+            {
+              href: '/dddp/verifications?status=INSPECTION_SCHEDULED',
+              label: 'Inspection Scheduled',
+              icon: <ClipboardTextIcon size={15} weight="duotone" />,
+            },
+            {
+              href: '/dddp/verifications?status=INSPECTION_IN_PROGRESS',
+              label: 'Inspection In Progress',
+              icon: <ClipboardTextIcon size={15} weight="duotone" />,
+            },
+            {
+              href: '/dddp/verifications?status=DDDP_APPROVED_PENDING_ADMIN',
+              label: 'DDDP Approved',
+              icon: <ShieldCheckIcon size={15} weight="duotone" />,
+            },
+            {
+              href: '/dddp/verifications?status=DDDP_REJECTED',
+              label: 'DDDP Rejected',
+              icon: <ClipboardTextIcon size={15} weight="duotone" />,
+            },
+            {
+              href: '/dddp/verifications?status=PENDING_REINSPECTION',
+              label: 'Reinspection Required',
+              icon: <ClipboardTextIcon size={15} weight="duotone" />,
+            },
+          ],
+        },
+        {
           id: 'field-support',
           label: 'Field Support',
           defaultOpen: true,

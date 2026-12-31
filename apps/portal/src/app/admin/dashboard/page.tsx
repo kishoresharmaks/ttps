@@ -111,8 +111,9 @@ function AdminDashboardInner({
   useEffect(() => {
     if (!accessToken || !actor?.mfaVerified || !canView) return;
     let active = true;
-    setLoading(true);
-    setErrorMsg(null);
+    queueMicrotask(() => {
+      if (active) { setLoading(true); setErrorMsg(null); }
+    });
     portalApiRequest<AdminDashboardOverview>('/admin/dashboard/overview', {
       accessToken,
     })

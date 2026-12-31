@@ -19,7 +19,8 @@ import {
   UpdateDddpStatusRequest,
   formatDddpCode,
 } from '@ttps/shared';
-import { Prisma, PrismaClient } from '../../generated/prisma/client';
+import { PrismaClientKnownRequestError } from '@prisma/client/runtime/client';
+import type { Prisma, PrismaClient } from '../../generated/prisma/client';
 import { RequestMeta } from '../auth/auth.service';
 import { AuthenticatedUser } from '../auth/auth.types';
 import { paginateDateIdKeyset } from '../common/cursor-pagination';
@@ -524,7 +525,7 @@ export class DddpOpsService {
         return assignment;
       });
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      if (error instanceof PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException({
           code: 'DDDP_ASSIGNMENT_CONFLICT',
           message: 'Concurrent active DDDP assignment conflict. Refresh and retry.',

@@ -8,7 +8,7 @@ export interface TransactionalEmailPayload {
   subject: string;
   htmlContent: string;
   textContent: string;
-  category: 'VERIFY_EMAIL' | 'RESET_PASSWORD';
+  category: 'VERIFY_EMAIL' | 'RESET_PASSWORD' | 'WORKFLOW_NOTIFICATION';
 }
 
 export interface EmailSendResult {
@@ -271,6 +271,30 @@ export class EmailService {
       category: 'RESET_PASSWORD',
       htmlContent: `<!DOCTYPE html><html><body><p>Hello ${safeName},</p><p>${escapeHtml(note)}</p><p>Use this single-use link within 60 minutes to set a new password:</p><p><a href="${safeUrl}">Reset password</a></p></body></html>`,
       textContent: `Hello ${input.toName?.trim() || 'Member'},\n${note}\nSet a new password within 60 minutes:\n${url}`,
+    });
+  }
+
+  async sendVerificationWorkflowEmail(input: {
+    toEmail: string;
+    toName?: string | null;
+    subject: string;
+    body: string;
+    actionUrl?: string;
+  }): Promise<EmailSendResult> {
+    const safeName = escapeHtml(input.toName?.trim() || 'Member');
+    const safeBody = escapeHtml(input.body);
+    const linkHtml = input.actionUrl
+      ? `<p><a href="${escapeHtml(input.actionUrl)}">Open in TTPS Portal</a></p>`
+      : '';
+    const linkText = input.actionUrl ? `\n\nOpen: ${input.actionUrl}` : '';
+
+    return this.resolveAdapter().sendTransactionalEmail({
+      toEmail: input.toEmail,
+      toName: input.toName,
+      subject: input.subject,
+      category: 'WORKFLOW_NOTIFICATION',
+      htmlContent: `<!DOCTYPE html><html><body><p>Hello ${safeName},</p><p>${safeBody}</p>${linkHtml}</body></html>`,
+      textContent: `Hello ${input.toName?.trim() || 'Member'},\n\n${input.body}${linkText}`,
     });
   }
 }

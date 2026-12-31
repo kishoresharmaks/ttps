@@ -34,7 +34,8 @@ import {
   UpdateCustomerProfileRequest,
   todayInIndia,
 } from '@ttps/shared';
-import { Prisma, PrismaClient } from '../../generated/prisma/client';
+import { PrismaClientKnownRequestError } from '@prisma/client/runtime/client';
+import type { Prisma, PrismaClient } from '../../generated/prisma/client';
 import { RequestMeta } from '../auth/auth.service';
 import { AuthenticatedUser } from '../auth/auth.types';
 import { isSandboxPaymentsEnabled, loadApiEnv } from '../config/env';
@@ -42,6 +43,7 @@ import { SmsService, maskPhoneNumber } from '../notifications/sms.adapter';
 import { paginateDateIdKeyset } from '../common/cursor-pagination';
 import { PrismaService } from '../prisma/prisma.service';
 import { BookingExpiryService } from './booking-expiry.service';
+import { releaseGroupSlotsTx } from './group-slot-release.helper';
 import { GatewayRefundResult, PaymentGatewayRegistry } from './payment-gateway';
 
 @Injectable()
@@ -156,13 +158,20 @@ export class BookingsService {
       return this.checkIdempotentReplay(existing, customerUserId, dto);
     }
 
-    const [farm, experience, slot, config, customer] = await Promise.all([
+    const requestedSlotIds = Array.from(
+      new Set(dto.slotIds && dto.slotIds.length > 0 ? dto.slotIds : [dto.slotId])
+    );
+
+    const [farm, experience, requestedSlots, config, customer] = await Promise.all([
       prisma.farm.findUnique({
         where: { id: dto.farmId },
         include: { district: { select: { id: true, state: true } } },
       }),
       prisma.experience.findUnique({ where: { id: dto.experienceId } }),
-      prisma.availabilitySlot.findUnique({ where: { id: dto.slotId } }),
+      prisma.availabilitySlot.findMany({
+        where: { id: { in: requestedSlotIds } },
+        orderBy: [{ slotDate: 'asc' }, { startTime: 'asc' }],
+      }),
       prisma.platformCommercialConfig.findUnique({ where: { id: 'default' } }),
       prisma.user.findUnique({ where: { id: customerUserId }, select: { emailVerifiedAt: true, phoneVerifiedAt: true } }),
     ]);
@@ -188,30 +197,69 @@ export class BookingsService {
         message: 'Selected experience is unavailable on this farm',
       });
     }
-    if (!slot || slot.farmId !== farm.id || slot.experienceId !== experience.id) {
+    if (
+      requestedSlots.length !== requestedSlotIds.length ||
+      requestedSlots.some((s) => s.farmId !== farm.id || s.experienceId !== experience.id)
+    ) {
       throw new BadRequestException({
         code: 'SLOT_NOT_BOOKABLE',
-        message: 'Selected availability slot does not belong to this farm and experience',
+        message: 'One or more selected slots do not belong to this farm and experience',
       });
     }
 
-    const slotDateIso = slot.slotDate.toISOString().slice(0, 10);
-    if (slotDateIso < todayInIndia()) {
+    const orderedSlots = [...requestedSlots].sort(
+      (a, b) => a.slotDate.getTime() - b.slotDate.getTime()
+    );
+    const slotDateIsos = orderedSlots.map((s) => s.slotDate.toISOString().slice(0, 10));
+    const uniqueDateIsos = Array.from(new Set(slotDateIsos));
+    if (uniqueDateIsos.length !== orderedSlots.length) {
+      throw new BadRequestException({
+        code: 'DUPLICATE_SLOT_DATE',
+        message: 'Please select only one slot per visit date',
+      });
+    }
+
+    // Verify all dates are today/future and form a consecutive range
+    const todayIso = todayInIndia();
+    if (slotDateIsos.some((d) => d < todayIso)) {
       throw new BadRequestException({
         code: 'SLOT_DATE_PASSED',
         message: 'Bookings cannot be made for past visit dates',
       });
     }
+    for (let i = 1; i < orderedSlots.length; i += 1) {
+      const prevMs = orderedSlots[i - 1]!.slotDate.getTime();
+      const currMs = orderedSlots[i]!.slotDate.getTime();
+      const diffDays = Math.round((currMs - prevMs) / 86_400_000);
+      if (diffDays !== 1) {
+        throw new BadRequestException({
+          code: 'NON_CONSECUTIVE_DATES',
+          message: 'Multi-date bookings must cover consecutive calendar days with open slots',
+        });
+      }
+    }
 
-    if (dto.guestCount < experience.minGuests || dto.guestCount > slot.totalCapacity) {
+    const slot = orderedSlots[0]!;
+    const endSlot = orderedSlots[orderedSlots.length - 1]!;
+    const slotDateIso = slotDateIsos[0]!;
+    const daysCount = orderedSlots.length;
+    const minSlotTotalCapacity = Math.min(...orderedSlots.map((s) => s.totalCapacity));
+    const effectiveMaxGuests =
+      experience.maxGuests && experience.maxGuests > 0
+        ? Math.min(experience.maxGuests, minSlotTotalCapacity)
+        : minSlotTotalCapacity;
+
+    if (dto.guestCount < experience.minGuests || dto.guestCount > effectiveMaxGuests) {
       throw new BadRequestException({
         code: 'GUEST_COUNT_OUT_OF_RANGE',
-        message: `Guest count must be between ${experience.minGuests} and ${slot.totalCapacity}`,
+        message: `Guest count must be between ${experience.minGuests} and ${effectiveMaxGuests}`,
       });
     }
 
     // Commit expired holds in their own independent transactions before locking
-    await this.expiryService.runExpiry({ farmId: dto.farmId, slotDate: slot.slotDate }, prisma);
+    for (const s of orderedSlots) {
+      await this.expiryService.runExpiry({ farmId: dto.farmId, slotDate: s.slotDate }, prisma);
+    }
     await this.expiryService.runExpiry({ customerUserId }, prisma);
 
     const override = await prisma.partnerCommercialOverride.findUnique({
@@ -228,6 +276,7 @@ export class BookingsService {
     const amounts = calculateBookingAmounts({
       unitPricePaise: experience.pricePerPersonPaise,
       guestCount: dto.guestCount,
+      daysCount,
       commissionBps,
       platformFeePaise,
       taxBps: payoutTaxBps,
@@ -242,9 +291,11 @@ export class BookingsService {
 
     try {
       return await prisma.$transaction(async (tx) => {
-        // Strict lock order to avoid deadlocks: customer first, then farm-date
+        // Strict lock order to avoid deadlocks: customer first, then farm-dates in ascending order
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`cust:${customerUserId}`}))`;
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`farmdate:${dto.farmId}:${slotDateIso}`}))`;
+        for (const dIso of slotDateIsos) {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`farmdate:${dto.farmId}:${dIso}`}))`;
+        }
 
         // Repeat idempotency lookup under locks
         const lockedReplay = await tx.booking.findUnique({
@@ -254,6 +305,7 @@ export class BookingsService {
             farm: { select: { id: true, name: true, nameTa: true, slug: true } },
             experience: { select: { id: true, titleEn: true, titleTa: true } },
             slot: true,
+            bookingSlots: { orderBy: { slotDate: 'asc' }, select: { slotId: true, slotDate: true } },
             qrPass: true,
           },
         });
@@ -262,24 +314,39 @@ export class BookingsService {
         }
 
         // Sweep any holds that expired while creating the order
-        await this.expiryService.expireStalePendingBookingsInTx(tx, {
-          farmId: dto.farmId,
-          slotDate: slot.slotDate,
-        });
+        const slotDates = orderedSlots.map((s) => s.slotDate);
+        for (const sDate of slotDates) {
+          await this.expiryService.expireStalePendingBookingsInTx(tx, {
+            farmId: dto.farmId,
+            slotDate: sDate,
+          });
+          await this.expiryService.expireNoShowArrivalReservationsInTx(tx, {
+            farmId: dto.farmId,
+            slotDate: sDate,
+          });
+        }
         await this.expiryService.expireStalePendingBookingsInTx(tx, { customerUserId });
-        await this.expiryService.expireNoShowArrivalReservationsInTx(tx, { farmId: dto.farmId, slotDate: slot.slotDate });
         await this.expiryService.expireNoShowArrivalReservationsInTx(tx, { customerUserId });
 
         const now = new Date();
 
-        // Check whole-farm date exclusivity across ALL experiences & slots on this farm & date
+        // Check whole-farm date exclusivity across ALL experiences & slots on EVERY date in the range
         const activeOnFarmDate = await tx.booking.findFirst({
           where: {
             farmId: dto.farmId,
-            slotDate: slot.slotDate,
-            OR: [
-              { status: { in: ['ARRIVAL_RESERVED', 'CONFIRMED', 'CHECKED_IN', 'COMPLETED'] } },
-              { status: 'PENDING_PAYMENT', expiresAt: { gt: now } },
+            AND: [
+              {
+                OR: [
+                  { slotDate: { in: slotDates } },
+                  { bookingSlots: { some: { slotDate: { in: slotDates } } } },
+                ],
+              },
+              {
+                OR: [
+                  { status: { in: ['ARRIVAL_RESERVED', 'CONFIRMED', 'CHECKED_IN', 'COMPLETED'] } },
+                  { status: 'PENDING_PAYMENT', expiresAt: { gt: now } },
+                ],
+              },
             ],
           },
           select: {
@@ -299,7 +366,7 @@ export class BookingsService {
           ) {
             throw new ConflictException({
               code: 'DUPLICATE_PENDING_BOOKING',
-              message: `You already have an unpaid reservation (${activeOnFarmDate.bookingCode}) for this farm on ${slotDateIso}. Cancel it first.`,
+              message: `You already have an unpaid reservation (${activeOnFarmDate.bookingCode}) for this farm overlapping your selected dates. Cancel it first.`,
               details: {
                 existingBooking: {
                   id: activeOnFarmDate.id,
@@ -314,12 +381,38 @@ export class BookingsService {
           if (activeOnFarmDate.customerUserId === customerUserId) {
             throw new ConflictException({
               code: 'CUSTOMER_ALREADY_BOOKED_DATE',
-              message: `You already have a booking (${activeOnFarmDate.bookingCode}) for this farm on ${slotDateIso}.`,
+              message: `You already have a booking (${activeOnFarmDate.bookingCode}) for this farm overlapping your selected dates.`,
             });
           }
           throw new ConflictException({
             code: 'FARM_DATE_ALREADY_BOOKED',
-            message: `This farm is already booked on ${slotDateIso}. Please select another date.`,
+            message: `This farm is already booked on one or more of your selected dates. Please choose another date range.`,
+          });
+        }
+
+        // Whole-farm date exclusivity across multi-day GROUP_QUOTED reservations (Day 1..N)
+        const activeGroupSlotOnDate = await tx.groupProgramSlot.findFirst({
+          where: {
+            farmId: dto.farmId,
+            slotDate: { in: slotDates },
+            reservedSeats: { gt: 0 },
+            groupProgramRequest: {
+              checkoutBookings: {
+                some: {
+                  OR: [
+                    { status: { in: ['ARRIVAL_RESERVED', 'CONFIRMED', 'CHECKED_IN', 'COMPLETED'] } },
+                    { status: 'PENDING_PAYMENT', expiresAt: { gt: now } },
+                  ],
+                },
+              },
+            },
+          },
+          select: { id: true },
+        });
+        if (activeGroupSlotOnDate) {
+          throw new ConflictException({
+            code: 'FARM_DATE_ALREADY_BOOKED',
+            message: `This farm is already booked for a group program overlapping your selected dates. Please select another range.`,
           });
         }
 
@@ -347,13 +440,16 @@ export class BookingsService {
           }
         }
 
-        // Enforce re-hold cooldown (30m) on the same farm & date after an expired hold
+        // Enforce re-hold cooldown (30m) on any overlapping farm date after an expired hold
         const cooldownCutoff = new Date(now.getTime() - REHOLD_COOLDOWN_MINUTES * 60_000);
         const recentExpired = await tx.booking.findFirst({
           where: {
             customerUserId,
             farmId: dto.farmId,
-            slotDate: slot.slotDate,
+            OR: [
+              { slotDate: { in: slotDates } },
+              { bookingSlots: { some: { slotDate: { in: slotDates } } } },
+            ],
             status: 'EXPIRED',
             updatedAt: { gt: cooldownCutoff },
           },
@@ -375,30 +471,32 @@ export class BookingsService {
           });
         }
 
-        // Atomic conditional seat reservation preventing slot overbooking
-        const updatedRows = await tx.$queryRaw<Array<{ id: string }>>`
-          UPDATE "availability_slots"
-          SET
-            "booked_seats" = "booked_seats" + ${dto.guestCount},
-            "status" = CASE
-              WHEN "booked_seats" + ${dto.guestCount} >= "total_capacity" THEN 'FULL'::"SlotStatus"
-              ELSE "status"
-            END,
-            "updated_at" = NOW()
-          WHERE "id" = ${dto.slotId}::uuid
-            AND "farm_id" = ${dto.farmId}::uuid
-            AND "experience_id" = ${dto.experienceId}::uuid
-            AND "slot_date" = ${slot.slotDate}::date
-            AND "status" = 'OPEN'::"SlotStatus"
-            AND "booked_seats" + ${dto.guestCount} <= "total_capacity"
-          RETURNING "id"
-        `;
+        // Atomic conditional seat reservation across EVERY selected slot
+        for (const s of orderedSlots) {
+          const updatedRows = await tx.$queryRaw<Array<{ id: string }>>`
+            UPDATE "availability_slots"
+            SET
+              "booked_seats" = "booked_seats" + ${dto.guestCount},
+              "status" = CASE
+                WHEN "booked_seats" + ${dto.guestCount} >= "total_capacity" THEN 'FULL'::"SlotStatus"
+                ELSE "status"
+              END,
+              "updated_at" = NOW()
+            WHERE "id" = ${s.id}::uuid
+              AND "farm_id" = ${dto.farmId}::uuid
+              AND "experience_id" = ${dto.experienceId}::uuid
+              AND "slot_date" = ${s.slotDate}::date
+              AND "status" = 'OPEN'::"SlotStatus"
+              AND "booked_seats" + ${dto.guestCount} <= "total_capacity"
+            RETURNING "id"
+          `;
 
-        if (updatedRows.length === 0) {
-          throw new ConflictException({
-            code: 'SLOT_CAPACITY_EXHAUSTED',
-            message: 'Selected slot does not have enough available seats or is not open',
-          });
+          if (updatedRows.length === 0) {
+            throw new ConflictException({
+              code: 'SLOT_CAPACITY_EXHAUSTED',
+              message: `Selected slot on ${s.slotDate.toISOString().slice(0, 10)} does not have enough available seats or is not open`,
+            });
+          }
         }
 
         const expiresAt = dto.provider === 'OFFLINE' ? null : new Date(now.getTime() + BOOKING_HOLD_MINUTES * 60_000);
@@ -410,8 +508,10 @@ export class BookingsService {
             customerUserId,
             farmId: dto.farmId,
             experienceId: dto.experienceId,
-            slotId: dto.slotId,
+            slotId: slot.id,
             slotDate: slot.slotDate,
+            endSlotDate: endSlot.slotDate,
+            daysCount,
             guestCount: dto.guestCount,
             unitPricePaise: experience.pricePerPersonPaise,
             subtotalPaise: amounts.subtotalPaise,
@@ -428,11 +528,19 @@ export class BookingsService {
             status: dto.provider === 'OFFLINE' ? 'ARRIVAL_RESERVED' : 'PENDING_PAYMENT',
             expiresAt,
             guestNotes: dto.guestNotes ?? null,
+            bookingSlots: {
+              create: orderedSlots.map((s) => ({
+                slotId: s.id,
+                farmId: dto.farmId,
+                slotDate: s.slotDate,
+              })),
+            },
           },
           include: {
             farm: { select: { id: true, name: true, nameTa: true, slug: true } },
             experience: { select: { id: true, titleEn: true, titleTa: true } },
             slot: true,
+            bookingSlots: { orderBy: { slotDate: 'asc' }, select: { slotId: true, slotDate: true } },
           },
         });
 
@@ -481,7 +589,7 @@ export class BookingsService {
         };
       });
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      if (error instanceof PrismaClientKnownRequestError && error.code === 'P2002') {
         const target = String(error.meta?.target ?? '');
         if (target.includes('idempotency')) {
           const replay = await prisma.booking.findUnique({
@@ -642,7 +750,7 @@ export class BookingsService {
     const booking = await tx.booking.findUniqueOrThrow({
       where: { id: bookingId },
       include: {
-        farm: { select: { farmerUserId: true } },
+        farm: { select: { farmerUserId: true, name: true } },
         qrPass: true,
       },
     });
@@ -682,6 +790,42 @@ export class BookingsService {
       }));
 
     // Online payments stay in Pending Visit Hold until gate check-in & checkout completes (D-051).
+
+    const notifRows = [
+      {
+        userId: booking.customerUserId,
+        eventType: 'BOOKING_CONFIRMED',
+        title: `Booking confirmed — ${booking.farm.name}`,
+        body: `Your reservation ${booking.bookingCode} is confirmed. Your QR visit pass is ready.`,
+        targetType: 'Booking',
+        targetId: bookingId,
+        actionUrl: `/en/bookings`,
+      },
+      {
+        userId: booking.farm.farmerUserId,
+        eventType: 'NEW_BOOKING_RECEIVED',
+        title: `New confirmed booking — ${booking.farm.name}`,
+        body: `Booking ${booking.bookingCode} is confirmed and scheduled for your farm.`,
+        targetType: 'Booking',
+        targetId: bookingId,
+        actionUrl: `/farmer/bookings`,
+      },
+    ];
+    await tx.notification.createMany({ data: notifRows });
+
+    if (booking.bookingType === 'GROUP_QUOTED' && booking.groupProgramRequestId) {
+      await tx.groupProgramRequest.updateMany({
+        where: {
+          id: booking.groupProgramRequestId,
+          status: 'ACCEPTED',
+          convertedBookingId: null,
+        },
+        data: {
+          status: 'CONVERTED',
+          convertedBookingId: bookingId,
+        },
+      });
+    }
 
     await tx.auditLog.create({
       data: {
@@ -739,14 +883,18 @@ export class BookingsService {
     const updatedBooking = await tx.booking.findUniqueOrThrow({ where: { id: payment.bookingId } });
 
     // Release reserved seats cleanly (executed at most once because booking claim is conditional)
-    await tx.$executeRaw`
-      UPDATE "availability_slots"
-      SET
-        "booked_seats" = GREATEST(0, "booked_seats" - ${payment.booking.guestCount}),
-        "status" = CASE WHEN "status" = 'FULL'::"SlotStatus" THEN 'OPEN'::"SlotStatus" ELSE "status" END,
-        "updated_at" = NOW()
-      WHERE "id" = ${payment.booking.slotId}::uuid
-    `;
+    if (payment.booking.bookingType === 'GROUP_QUOTED' && payment.booking.groupProgramRequestId) {
+      await releaseGroupSlotsTx(tx, payment.booking.groupProgramRequestId);
+    } else {
+      await tx.$executeRaw`
+        UPDATE "availability_slots"
+        SET
+          "booked_seats" = GREATEST(0, "booked_seats" - ${payment.booking.guestCount}),
+          "status" = CASE WHEN "status" = 'FULL'::"SlotStatus" THEN 'OPEN'::"SlotStatus" ELSE "status" END,
+          "updated_at" = NOW()
+        WHERE "id" = ${payment.booking.slotId}::uuid
+      `;
+    }
 
     await tx.auditLog.create({
       data: {
@@ -1364,7 +1512,7 @@ export class BookingsService {
             },
           });
         } catch (err) {
-          if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+          if (err instanceof PrismaClientKnownRequestError && err.code === 'P2002') {
             return { duplicateEvent: true, alreadyProcessed: true, refund: existingRefund };
           }
           throw err;
@@ -1431,7 +1579,7 @@ export class BookingsService {
             },
           });
         } catch (err) {
-          if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+          if (err instanceof PrismaClientKnownRequestError && err.code === 'P2002') {
             return { duplicateEvent: true, alreadySettled: true, payment };
           }
           throw err;
@@ -1822,14 +1970,26 @@ export class BookingsService {
         data: { status: 'REVOKED' },
       });
 
-      await tx.$executeRaw`
-        UPDATE "availability_slots"
-        SET
-          "booked_seats" = GREATEST(0, "booked_seats" - ${booking.guestCount}),
-          "status" = CASE WHEN "status" = 'FULL'::"SlotStatus" THEN 'OPEN'::"SlotStatus" ELSE "status" END,
-          "updated_at" = NOW()
-        WHERE "id" = ${booking.slotId}::uuid
-      `;
+      if (booking.bookingType === 'GROUP_QUOTED' && booking.groupProgramRequestId) {
+        await releaseGroupSlotsTx(tx, booking.groupProgramRequestId);
+      } else {
+        const bsRows = await tx.bookingSlot.findMany({
+          where: { bookingId },
+          select: { slotId: true },
+        });
+        const slotIdsToRelease =
+          bsRows.length > 0 ? bsRows.map((b) => b.slotId) : [booking.slotId];
+        for (const sid of slotIdsToRelease) {
+          await tx.$executeRaw`
+            UPDATE "availability_slots"
+            SET
+              "booked_seats" = GREATEST(0, "booked_seats" - ${booking.guestCount}),
+              "status" = CASE WHEN "status" = 'FULL'::"SlotStatus" THEN 'OPEN'::"SlotStatus" ELSE "status" END,
+              "updated_at" = NOW()
+            WHERE "id" = ${sid}::uuid
+          `;
+        }
+      }
 
       let refund = null;
       if (capturedPayment && refundAmountPaise > 0) {
@@ -1861,6 +2021,29 @@ export class BookingsService {
           reason: dto.reason,
           ipAddress: meta.ipAddress ?? null,
         },
+      });
+
+      await tx.notification.createMany({
+        data: [
+          {
+            userId: booking.customerUserId,
+            eventType: 'BOOKING_CANCELLED',
+            title: 'Booking cancelled',
+            body: `Your booking ${booking.bookingCode} has been cancelled.${refundAmountPaise > 0 ? ` Refund: ₹${(refundAmountPaise / 100).toFixed(2)}.` : ''}`,
+            targetType: 'Booking',
+            targetId: bookingId,
+            actionUrl: `/en/bookings`,
+          },
+          {
+            userId: booking.farm.farmerUserId,
+            eventType: 'BOOKING_CANCELLED',
+            title: `Booking cancelled — ${booking.bookingCode}`,
+            body: `Reason: ${dto.reason}`,
+            targetType: 'Booking',
+            targetId: bookingId,
+            actionUrl: `/farmer/bookings`,
+          },
+        ],
       });
 
       return {
@@ -2743,10 +2926,29 @@ export class BookingsService {
             ipAddress: meta.ipAddress ?? null,
           },
         });
+        const reviewFarm = await tx.farm.findUnique({
+          where: { id: booking.farmId },
+          select: { farmerUserId: true },
+        });
+        if (reviewFarm) {
+          await tx.notification.create({
+            data: {
+              userId: reviewFarm.farmerUserId,
+              eventType: 'NEW_REVIEW_RECEIVED',
+              title: `New ${dto.rating}-star review received`,
+              body: dto.comment
+                ? `"${dto.comment.slice(0, 120)}"`
+                : `A guest rated their visit ${dto.rating}/5 stars.`,
+              targetType: 'BookingReview',
+              targetId: review.id,
+              actionUrl: `/farmer/farms/${booking.farmId}/reviews`,
+            },
+          });
+        }
         return review;
       });
     } catch (err) {
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      if (err instanceof PrismaClientKnownRequestError && err.code === 'P2002') {
         throw new ConflictException({
           code: 'BOOKING_ALREADY_REVIEWED',
           message: 'A review has already been submitted for this booking',
@@ -3081,7 +3283,7 @@ export class BookingsService {
     }
 
     const baseWhere: Prisma.BookingReviewWhereInput = { farmId: farm.id, moderationStatus: 'PUBLISHED' };
-    const [reviewsPage, ratingStats] = await Promise.all([
+    const [reviewsPage, ratingStats, ratingBreakdownRows] = await Promise.all([
       paginateDateIdKeyset({
         cursor: query?.cursor,
         direction: query?.direction,
@@ -3100,6 +3302,8 @@ export class BookingsService {
               id: true,
               rating: true,
               comment: true,
+              hostReply: true,
+              hostRepliedAt: true,
               createdAt: true,
               customer: { select: { fullName: true } },
             },
@@ -3115,7 +3319,18 @@ export class BookingsService {
         _avg: { rating: true },
         _count: { _all: true },
       }),
+      prisma.bookingReview.groupBy({
+        by: ['rating'],
+        where: baseWhere,
+        _count: { _all: true },
+      }),
     ]);
+
+    const ratingBreakdown: Record<number, number> = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+    for (const row of ratingBreakdownRows) {
+      const star = Math.min(5, Math.max(1, row.rating));
+      ratingBreakdown[star] = row._count._all;
+    }
 
     const total = ratingStats._count._all;
     const averageRating =
@@ -3126,10 +3341,13 @@ export class BookingsService {
     return {
       total,
       averageRating,
+      ratingBreakdown,
       reviews: reviewsPage.items.map((r) => ({
         id: r.id,
         rating: r.rating,
         comment: r.comment,
+        hostReply: r.hostReply,
+        hostRepliedAt: r.hostRepliedAt,
         reviewerName: r.customer.fullName || 'Verified Visitor',
         createdAt: r.createdAt,
       })),

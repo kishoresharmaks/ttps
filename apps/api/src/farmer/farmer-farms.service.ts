@@ -615,6 +615,7 @@ export class FarmerFarmsService {
       nameTa?: string;
       descriptionEn?: string | null;
       descriptionTa?: string | null;
+      imageUrl?: string | null;
     }>,
     auditAction: string,
     meta: RequestMeta
@@ -635,7 +636,16 @@ export class FarmerFarmsService {
       if (kind === 'activities') {
         await tx.farmActivity.deleteMany({ where: { farmId } });
         if (mapped.length > 0) {
-          await tx.farmActivity.createMany({ data: mapped });
+          await tx.farmActivity.createMany({
+            data: items.map((item) => ({
+              farmId,
+              nameEn: item.nameEn ?? item.nameTa!,
+              nameTa: item.nameTa ?? null,
+              descriptionEn: item.descriptionEn ?? null,
+              descriptionTa: item.descriptionTa ?? null,
+              imageUrl: item.imageUrl ?? null,
+            })),
+          });
         }
       } else {
         await tx.farmFacility.deleteMany({ where: { farmId } });

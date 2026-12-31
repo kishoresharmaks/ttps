@@ -29,6 +29,7 @@ import {
   CustomerMobileBottomBar,
   CustomerPageHero,
 } from '../../../components/CustomerChrome';
+import { formatBookingDateRange } from '../../../components/DateRangeSlotCalendar';
 import { QrPassCard } from '../../../components/QrPassCard';
 import { Badge } from '../../../components/ui/badge';
 import { Button } from '../../../components/ui/button';
@@ -45,6 +46,8 @@ interface CustomerBookingItem {
   bookingCode: string;
   status: BookingStatus;
   expiresAt: string | null;
+  endSlotDate?: string | null;
+  daysCount?: number;
   guestCount: number;
   subtotalPaise: number;
   platformFeePaise: number;
@@ -521,7 +524,7 @@ export default function CustomerBookingsPage() {
                   { en: b.experience.titleEn, ta: b.experience.titleTa },
                   locale,
                 );
-                const slotDisplayLabel = `${b.slot.slotDate.slice(0, 10)} ${b.slot.startTime}–${b.slot.endTime}`;
+                const slotDisplayLabel = `${formatBookingDateRange(b.slot.slotDate, b.endSlotDate, b.daysCount)} · ${b.slot.startTime}–${b.slot.endTime}`;
 
                 return (
                   <div

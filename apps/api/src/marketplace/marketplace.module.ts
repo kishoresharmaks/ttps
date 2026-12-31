@@ -4,6 +4,8 @@ import { BookingExpiryService } from './booking-expiry.service';
 import { BookingsService } from './bookings.service';
 import { ExperienceSlotsService } from './experience-slots.service';
 import { FinanceService } from './finance.service';
+import { GroupAvailabilityService } from './group-availability.service';
+import { GroupCheckoutService } from './group-checkout.service';
 import {
   AdminBookingsController,
   AdminFeatureSettingsController,
@@ -38,6 +40,8 @@ import { Phase3Service } from './phase3.service';
     BookingExpiryService,
     BookingsService,
     FinanceService,
+    GroupAvailabilityService,
+    GroupCheckoutService,
     Phase3Service,
   ],
   exports: [
@@ -45,6 +49,8 @@ import { Phase3Service } from './phase3.service';
     BookingExpiryService,
     BookingsService,
     FinanceService,
+    GroupAvailabilityService,
+    GroupCheckoutService,
     PaymentGatewayRegistry,
   ],
 })

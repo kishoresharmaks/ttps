@@ -234,6 +234,7 @@ export const upsertCatalogueItemSchema = z.object({
     .regex(/^[a-z0-9-]+$/, 'Code must contain lowercase letters, numbers, or hyphens'),
   labelEn: z.string().trim().min(2).max(120),
   labelTa: z.string().trim().max(120).optional(),
+  imageUrl: z.string().trim().max(1000).nullable().optional(),
   sortOrder: z.number().int().min(0).max(999).default(0),
 });
 
@@ -249,6 +250,7 @@ export const updateCatalogueItemSchema = z
       .optional(),
     labelEn: z.string().trim().min(2).max(120).optional(),
     labelTa: z.string().trim().max(120).nullable().optional(),
+    imageUrl: z.string().trim().max(1000).nullable().optional(),
     isActive: z.boolean().optional(),
     sortOrder: z.number().int().min(0).max(999).optional(),
   })
@@ -256,6 +258,7 @@ export const updateCatalogueItemSchema = z
     (v) =>
       v.code !== undefined ||
       v.labelEn !== undefined ||
+      v.imageUrl !== undefined ||
       v.labelTa !== undefined ||
       v.isActive !== undefined ||
       v.sortOrder !== undefined,

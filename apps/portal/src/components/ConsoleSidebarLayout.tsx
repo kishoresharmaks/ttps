@@ -16,6 +16,8 @@ import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
+import { PortalNotificationBell } from './PortalNotificationBell';
+
 export interface SidebarNavItem {
   href: string;
   label: string;
@@ -434,6 +436,7 @@ export function ConsoleSidebarLayout({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            {showLogout && <PortalNotificationBell />}
             {actorLabel && (
               <div className="hidden md:inline-flex">
                 <Badge variant={actorBadgeVariant}>{actorLabel}</Badge>

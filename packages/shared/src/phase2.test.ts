@@ -19,6 +19,12 @@ import {
   upsertUserPayoutProfileSchema,
   formatPayoutDestinationSummary,
   adminPlatformRevenueQuerySchema,
+  BOOKING_TYPES,
+  GROUP_QUOTE_VALIDITY_HOURS,
+  checkoutGroupProgramSchema,
+  computeGroupQuoteExpiry,
+  enumerateDatesInRange,
+  respondGroupProgramRequestSchema,
 } from './phase2';
 import { updateCatalogueItemSchema } from './admin-ops';
 import { deleteDistrictSchema, updateDistrictSchema } from './districts';
@@ -34,6 +40,7 @@ describe('Phase 2 commercial math & refund calculations', () => {
         platformFeePaise: 0,
       })
     ).toEqual({
+      daysCount: 1,
       subtotalPaise: 150_000,
       platformCommissionPaise: 0,
       taxPaise: 0,
@@ -50,6 +57,7 @@ describe('Phase 2 commercial math & refund calculations', () => {
         taxBps: 100,
       })
     ).toEqual({
+      daysCount: 1,
       subtotalPaise: 200_000,
       platformCommissionPaise: 24_000,
       taxPaise: 2_000,
@@ -282,5 +290,55 @@ describe('Phase 2 commercial math & refund calculations', () => {
         toDate: '2026-12-18',
       }).success
     ).toBe(true);
+  });
+
+  it('computes 72h group quote expiry and enumerates multi-day date ranges', () => {
+    expect(GROUP_QUOTE_VALIDITY_HOURS).toBe(72);
+    expect(BOOKING_TYPES).toEqual(['STANDARD', 'GROUP_QUOTED']);
+
+    const issuedAt = new Date('2026-12-18T10:00:00.000Z');
+    expect(computeGroupQuoteExpiry(issuedAt).toISOString()).toBe('2026-12-21T10:00:00.000Z');
+
+    expect(enumerateDatesInRange('2026-12-20', '2026-12-20')).toEqual(['2026-12-20']);
+    expect(enumerateDatesInRange('2026-12-20', '2026-12-22')).toEqual([
+      '2026-12-20',
+      '2026-12-21',
+      '2026-12-22',
+    ]);
+    expect(enumerateDatesInRange('2026-12-22', '2026-12-20')).toEqual([]);
+  });
+
+  it('rejects missing slotIds on QUOTE and rejects client-supplied quoteExpiresAt or booking prices', () => {
+    const validUuid = '11111111-1111-4111-8111-111111111111';
+    expect(
+      respondGroupProgramRequestSchema.safeParse({
+        decision: 'QUOTE',
+        quotedTotalPaise: 50_000,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      respondGroupProgramRequestSchema.safeParse({
+        decision: 'QUOTE',
+        quotedTotalPaise: 50_000,
+        slotIds: [validUuid],
+        quoteExpiresAt: '2099-01-01T00:00:00.000Z',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      respondGroupProgramRequestSchema.safeParse({
+        decision: 'QUOTE',
+        quotedTotalPaise: 50_000,
+        slotIds: [validUuid],
+      }).success,
+    ).toBe(true);
+
+    expect(
+      checkoutGroupProgramSchema.safeParse({
+        idempotencyKey: 'idem-test-123456',
+        totalPayablePaise: 100,
+      }).success,
+    ).toBe(false);
   });
 });

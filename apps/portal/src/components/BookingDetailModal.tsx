@@ -22,6 +22,8 @@ interface GateBookingDetailResponse {
     id: string;
     bookingCode: string;
     status: string;
+    endSlotDate?: string | null;
+    daysCount?: number;
     guestCount: number;
     subtotalPaise: number;
     platformFeePaise: number;
@@ -400,7 +402,10 @@ function BookingDetailModalBody({
                   <div className="text-kumo-subtle">Scheduled Visit</div>
                   <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-medium text-kumo-strong">
                     <span>
-                      {b.slot.slotDate.slice(0, 10)} · {b.slot.startTime}–{b.slot.endTime}
+                      {b.endSlotDate && b.daysCount && b.daysCount > 1
+                        ? `${b.slot.slotDate.slice(0, 10)} → ${b.endSlotDate.slice(0, 10)} (${b.daysCount} days)`
+                        : b.slot.slotDate.slice(0, 10)}{' '}
+                      · {b.slot.startTime}–{b.slot.endTime}
                     </span>
                     {g.isTodayMatch && <Badge variant="green">Today</Badge>}
                   </div>

@@ -24,6 +24,12 @@ Use `[ ]` not started, `[-]` in progress, `[x]` completed, `[!]` blocked. Do not
 - [x] Analytics event instrumentation and reporting. (`F-401`, `/admin/analytics`, `/farmer/farms/analytics`)
 
 ## Quality and release
+- [x] Staged source bundle on `indihub-vps` at `/var/www/ttps/releases/20261231`; SHA-256 verified and API/web/portal builds passed with public production URLs. Running PM2 services were not switched (2026-12-31).
+- [!] Production cutover blocked: live API environment still uses `NODE_ENV=development`, payment sandbox, and placeholder Razorpay/Brevo keys. Configure live providers and run migration/backup/smoke gates first.
+- [x] Read-only migration status against `ttps_prod` from staged Prisma config: 25 migrations found; database schema up to date (2026-12-31). No migration applied.
+- [x] Created server-only database and uploaded-media archives under `/var/www/ttps/backups` with directory mode 700 and file mode 600; archive listing and SHA-256 checks passed (2026-12-31). Restore rehearsal still pending an isolated database target.
+- [x] Local release gates: API and both Next.js production builds, mobile web export, lint, and type checking pass after Prisma runtime, font, portal effect, and farm-lead privacy fixes (2026-12-31). Signed native builds and live infrastructure remain separate gates.
+- [ ] Complete server release verification after server details are supplied: isolated migration rehearsal, backup restore, live provider callbacks, TLS/DNS, browser E2E, and production smoke tests.
 - [x] Authorization tests for every role and resource. (`auth.security.spec.ts`, role integration specs)
 - [x] Privacy/public API review. (`PublicModule` strips private farmer emails & non-consented numbers)
 - [-] Regression and security test evidence. (Unit + DB integration suites green locally; production CI security review pending)

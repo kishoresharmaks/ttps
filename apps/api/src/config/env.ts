@@ -124,6 +124,36 @@ export function loadApiEnv(env: NodeJS.ProcessEnv = process.env): ApiEnv {
   const resolvedSmsProvider = resolveSmsProvider(env);
 
   if (parsed.NODE_ENV === 'production') {
+    if (!parsed.DATABASE_URL) {
+      throw new Error('Production requires DATABASE_URL');
+    }
+    if (!parsed.MFA_ENCRYPTION_KEY || parsed.MFA_ENCRYPTION_KEY.length < 32) {
+      throw new Error('Production requires a dedicated MFA_ENCRYPTION_KEY (>= 32 chars)');
+    }
+    const isSecurePublicUrl = (value: string) => {
+      const url = new URL(value);
+      return (
+        url.protocol === 'https:' &&
+        !['localhost', '127.0.0.1', '::1'].includes(url.hostname)
+      );
+    };
+    if (!isSecurePublicUrl(parsed.APP_WEB_BASE_URL) || !isSecurePublicUrl(parsed.APP_PORTAL_BASE_URL)) {
+      throw new Error('Production APP_WEB_BASE_URL and APP_PORTAL_BASE_URL must use public HTTPS URLs');
+    }
+    const corsOrigins = parsed.CORS_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean);
+    if (
+      corsOrigins.length === 0 ||
+      corsOrigins.some((origin) => {
+        try {
+          const url = new URL(origin);
+          return url.origin !== origin || !isSecurePublicUrl(origin);
+        } catch {
+          return true;
+        }
+      })
+    ) {
+      throw new Error('Production CORS_ORIGINS must contain only exact public HTTPS origins');
+    }
     if (parsed.PAYMENTS_SANDBOX_ENABLED === 'true') {
       throw new Error('PAYMENTS_SANDBOX_ENABLED=true is forbidden when NODE_ENV=production');
     }

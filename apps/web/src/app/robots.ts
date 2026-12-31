@@ -10,9 +10,9 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: '*',
-        allow: '/',
+        allow: ['/', '/api/og'],
         disallow: [
-          '/api/',
+          '/api/health',
           '/en/account',
           '/ta/account',
           '/en/bookings',

@@ -6,8 +6,32 @@ import { CUSTOMER_AUTH_EVENT, type PublicFarmCardItem, fetchPublicFarms, custome
 
 type TripStop = { id: string; farmId: string; plannedDate: string | null; farm: { name: string; slug: string }; experience: { titleEn: string } | null };
 type Trip = { id: string; title: string; startDate: string | null; endDate: string | null; stops: TripStop[] };
-type GroupRequest = { id: string; farmId: string; programType: string; preferredStartDate: string; preferredEndDate: string; estimatedGuests: number; requirements: string | null; status: string; quotedTotalPaise: number | null; hostNotes: string | null };
-type CustomerBooking = { id: string; bookingCode: string; status: string; totalPayablePaise: number; farm: { name: string } };
+type GroupRequestSlot = {
+  id: string;
+  slotDate: string;
+  slot?: {
+    startTime: string;
+    endTime: string;
+    experience?: { titleEn: string; titleTa: string | null };
+  };
+};
+type GroupRequest = {
+  id: string;
+  farmId: string;
+  farm?: { id: string; name: string; nameTa: string | null; city: string | null };
+  programType: string;
+  preferredStartDate: string;
+  preferredEndDate: string;
+  estimatedGuests: number;
+  requirements: string | null;
+  status: string;
+  quotedTotalPaise: number | null;
+  quoteExpiresAt?: string | null;
+  hostNotes: string | null;
+  slots?: GroupRequestSlot[];
+  convertedBooking?: { id: string; bookingCode: string; status: string } | null;
+  checkoutBookings?: Array<{ id: string; bookingCode: string; status: string; expiresAt: string | null }>;
+};
 type Loyalty = { pointsBalance: number; lifetimePoints: number; tier: string; entries?: Array<{ id: string; pointsDelta: number; description: string; createdAt: string }> };
 
 const fieldClass = 'min-h-11 w-full rounded-xl border border-[#dcd4c3] bg-white px-3 text-sm';
@@ -19,7 +43,6 @@ export function CustomerPhase3Workspace() {
   const [farms, setFarms] = useState<PublicFarmCardItem[]>([]);
   const [trips, setTrips] = useState<Trip[]>([]);
   const [groups, setGroups] = useState<GroupRequest[]>([]);
-  const [bookings, setBookings] = useState<CustomerBooking[]>([]);
   const [loyalty, setLoyalty] = useState<Loyalty | null>(null);
   const [tripTitle, setTripTitle] = useState('');
   const [selectedTrip, setSelectedTrip] = useState('');
@@ -30,7 +53,8 @@ export function CustomerPhase3Workspace() {
   const [groupEnd, setGroupEnd] = useState('');
   const [guestCount, setGuestCount] = useState('');
   const [requirements, setRequirements] = useState('');
-  const [bookingIds, setBookingIds] = useState<Record<string, string>>({});
+  const [checkoutKeys, setCheckoutKeys] = useState<Record<string, string>>({});
+  const [loadedAtMs, setLoadedAtMs] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -38,20 +62,17 @@ export function CustomerPhase3Workspace() {
   const groupFarms = useMemo(() => farms.filter((farm) => farm.groupVisitSuitable), [farms]);
 
   async function loadWorkspace(accessToken: string) {
-    const [tripRows, groupRows, points, farmRows, bookingsRes] = await Promise.all([
+    const [tripRows, groupRows, points, farmRows] = await Promise.all([
       customerApiRequest<Trip[]>('/customer/trips', { accessToken }),
       customerApiRequest<GroupRequest[]>('/customer/group-program-requests', { accessToken }),
       customerApiRequest<Loyalty>('/customer/loyalty', { accessToken }),
       fetchPublicFarms({}),
-      customerApiRequest<{ items: CustomerBooking[] }>('/customer/bookings?limit=100', {
-        accessToken,
-      }),
     ]);
     setTrips(tripRows);
     setGroups(groupRows);
     setLoyalty(points);
-    setBookings(bookingsRes.items);
     setFarms(farmRows.items);
+    setLoadedAtMs(Date.now());
     setSelectedTrip((current) => current || tripRows[0]?.id || '');
     setSelectedFarm((current) => current || farmRows.items[0]?.id || '');
     setGroupFarm((current) => current || farmRows.items.find((farm) => farm.groupVisitSuitable)?.id || '');
@@ -119,6 +140,23 @@ export function CustomerPhase3Workspace() {
     await mutate(() => customerApiRequest(`/customer/trips/${trip.id}/reorder`, { method: 'POST', accessToken: token, body: { stopIds: next.map((stop) => stop.id) } }), 'Trip order updated.');
   }
 
+  async function startGroupCheckout(groupId: string) {
+    if (!token) return;
+    const idemKey = checkoutKeys[groupId] ?? `web-grp-${groupId.slice(0, 8)}-${Date.now()}`;
+    setCheckoutKeys((prev) => ({ ...prev, [groupId]: idemKey }));
+    await mutate(async () => {
+      const res = await customerApiRequest<{ booking: { bookingCode: string; status: string } }>(
+        `/customer/group-program-requests/${groupId}/checkout`,
+        {
+          method: 'POST',
+          accessToken: token,
+          body: { idempotencyKey: idemKey, provider: 'SANDBOX' },
+        },
+      );
+      return res;
+    }, 'Group checkout initiated. Complete payment in My Bookings.');
+  }
+
   if (!token) return <section className="rounded-2xl border border-[#e9dfcc] bg-white p-6"><h2 className="text-lg font-bold">Sign in to plan your experience</h2><p className="mt-2 text-sm text-[#68675f]">Trips, group requests and loyalty points are saved to your customer account.</p><a className="mt-4 inline-flex min-h-11 items-center rounded-full bg-[#244B35] px-5 text-sm font-semibold text-white" href={`/${params.locale}/bookings`}>Sign in through My Bookings</a></section>;
 
   return <div className="space-y-6">
@@ -149,11 +187,104 @@ export function CustomerPhase3Workspace() {
         <label className="text-xs font-semibold">Requirements<textarea className={`${fieldClass} mt-1 py-2`} maxLength={2000} value={requirements} onChange={(e) => setRequirements(e.target.value)} placeholder="Meals, learning activities, accessibility needs..." /></label>
         <div><button className={primaryClass} disabled={busy || groupFarms.length === 0}>Send group request</button>{groupFarms.length === 0 && <p className="mt-2 text-xs text-[#68675f]">No live farm currently accepts group requests.</p>}</div>
       </form>
-      <div className="mt-5 space-y-2">{groups.map((group) => <article key={group.id} className="rounded-xl bg-[#faf7f0] p-4"><div className="flex flex-wrap justify-between gap-2"><strong className="text-sm">{farms.find((farm) => farm.id === group.farmId)?.name ?? 'Farm'} · {group.programType}</strong><span className="rounded-full bg-white px-3 py-1 text-xs font-semibold">{group.status.replaceAll('_', ' ')}</span></div><p className="mt-1 text-xs text-[#68675f]">{group.preferredStartDate.slice(0, 10)} – {group.preferredEndDate.slice(0, 10)} · {group.estimatedGuests} guests{group.requirements ? ` · ${group.requirements}` : ''}</p>
-        {group.quotedTotalPaise !== null && <p className="mt-2 text-sm font-semibold">Farm quote: ₹{(group.quotedTotalPaise / 100).toFixed(2)} {group.hostNotes ? `· ${group.hostNotes}` : ''}</p>}
-        {group.status === 'QUOTED' && <div className="mt-3 flex flex-wrap gap-2"><button type="button" className={primaryClass} disabled={busy} onClick={() => void mutate(() => customerApiRequest(`/customer/group-program-requests/${group.id}/accept`, { method: 'POST', accessToken: token }), 'Quote accepted. Complete the matching paid booking to confirm your visit.')}>Accept quote</button></div>}
-        {group.status === 'ACCEPTED' && <label className="mt-3 block text-xs font-semibold">Choose your confirmed paid booking<select aria-label="Paid booking to link" className={`${fieldClass} mt-1 max-w-md`} value={bookingIds[group.id] ?? ''} onChange={(e) => setBookingIds({ ...bookingIds, [group.id]: e.target.value })}><option value="">Select a booking</option>{bookings.filter((booking) => ['CONFIRMED', 'CHECKED_IN', 'COMPLETED'].includes(booking.status)).map((booking) => <option key={booking.id} value={booking.id}>{booking.bookingCode} · {booking.farm.name} · ₹{(booking.totalPayablePaise / 100).toFixed(2)}</option>)}</select><button type="button" className={`${primaryClass} mt-2`} disabled={busy || !bookingIds[group.id]} onClick={() => void mutate(() => customerApiRequest(`/customer/group-program-requests/${group.id}/bookings/${bookingIds[group.id]}`, { method: 'POST', accessToken: token }), 'Paid group booking linked.')}>Link paid booking</button></label>}
-      </article>)}</div>
+      <div className="mt-5 space-y-3">{groups.map((group) => {
+        const isExpired =
+          group.status === 'QUOTED' &&
+          Boolean(group.quoteExpiresAt) &&
+          loadedAtMs > 0 &&
+          new Date(group.quoteExpiresAt!).getTime() <= loadedAtMs;
+        const activeCheckout = group.checkoutBookings?.[0] ?? null;
+        const farmLabel = group.farm?.name ?? farms.find((farm) => farm.id === group.farmId)?.name ?? 'Farm';
+
+        return (
+          <article key={group.id} className="rounded-xl border border-[#e5dccb] bg-[#FAF9F6] p-4">
+            <div className="flex flex-wrap justify-between gap-2">
+              <strong className="text-sm text-[#133822]">{farmLabel} · {group.programType}</strong>
+              <span className="rounded-full bg-[#F2ECE1] px-3 py-1 text-xs font-semibold text-[#133822]">
+                {isExpired ? 'QUOTE EXPIRED' : group.status.replaceAll('_', ' ')}
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-[#68675f]">
+              {group.preferredStartDate.slice(0, 10)} – {group.preferredEndDate.slice(0, 10)} · {group.estimatedGuests} guests
+              {group.requirements ? ` · ${group.requirements}` : ''}
+            </p>
+            {group.quotedTotalPaise !== null && (
+              <p className="mt-2 text-sm font-semibold text-[#133822]">
+                All-inclusive quote: ₹{(group.quotedTotalPaise / 100).toFixed(2)} (no extra platform fee)
+                {group.quoteExpiresAt ? ` · Valid until ${new Date(group.quoteExpiresAt).toLocaleString()}` : ''}
+              </p>
+            )}
+            {group.hostNotes && (
+              <p className="mt-1 text-xs text-[#5d5a52]">Host note: {group.hostNotes}</p>
+            )}
+            {(group.slots?.length ?? 0) > 0 && (
+              <p className="mt-1 text-xs text-[#5d5a52]">
+                Reserved schedule: {group.slots?.map((gs) => `${gs.slotDate.slice(0, 10)}${gs.slot ? ` (${gs.slot.startTime}–${gs.slot.endTime})` : ''}`).join(', ')}
+              </p>
+            )}
+            {group.status === 'QUOTED' && !isExpired && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className={primaryClass}
+                  disabled={busy}
+                  onClick={() =>
+                    void mutate(
+                      () => customerApiRequest(`/customer/group-program-requests/${group.id}/accept`, { method: 'POST', accessToken: token }),
+                      'Quote accepted. Proceed to checkout to reserve and pay.',
+                    )
+                  }
+                >
+                  Accept quote
+                </button>
+                <button
+                  type="button"
+                  className="min-h-11 rounded-full border border-[#d6ccb9] bg-white px-5 text-sm font-semibold text-[#133822] disabled:opacity-50"
+                  disabled={busy}
+                  onClick={() =>
+                    void mutate(
+                      () => customerApiRequest(`/customer/group-program-requests/${group.id}/decline`, { method: 'POST', accessToken: token, body: {} }),
+                      'Quotation declined.',
+                    )
+                  }
+                >
+                  Decline quote
+                </button>
+              </div>
+            )}
+            {isExpired && (
+              <p className="mt-2 text-xs font-medium text-[#D4652F]">
+                This 72-hour quotation has expired and can no longer be accepted.
+              </p>
+            )}
+            {group.status === 'ACCEPTED' && (
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  className={primaryClass}
+                  disabled={busy}
+                  onClick={() => void startGroupCheckout(group.id)}
+                >
+                  {activeCheckout?.status === 'PENDING_PAYMENT' ? 'Resume Group Checkout' : 'Proceed to Group Checkout'}
+                </button>
+                {activeCheckout && (
+                  <a
+                    href={`/${params.locale}/bookings`}
+                    className="text-xs font-semibold text-[#D4652F] underline"
+                  >
+                    Open {activeCheckout.bookingCode} in My Bookings ({activeCheckout.status})
+                  </a>
+                )}
+              </div>
+            )}
+            {group.convertedBooking && (
+              <p className="mt-2 text-xs font-semibold text-emerald-800">
+                Confirmed Booking: {group.convertedBooking.bookingCode} ({group.convertedBooking.status})
+              </p>
+            )}
+          </article>
+        );
+      })}</div>
     </section>
 
     <section aria-labelledby="loyalty-title" className="rounded-2xl border border-[#e9dfcc] bg-white p-5 sm:p-7">

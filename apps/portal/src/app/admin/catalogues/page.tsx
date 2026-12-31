@@ -18,6 +18,7 @@ import {
 } from '@ttps/shared';
 import type { FormEvent } from 'react';
 import { useEffect, useState } from 'react';
+import { ActivityImageUploader } from '../../../components/ActivityImageUploader';
 import {
   ConsoleAlert,
   ConsoleLinkButton,
@@ -34,6 +35,7 @@ interface CatalogueItemRow {
   code: string;
   labelEn: string;
   labelTa: string | null;
+  imageUrl?: string | null;
   isActive: boolean;
   sortOrder: number;
   usageCount?: number;
@@ -63,6 +65,7 @@ function AdminCataloguesInner({
   const [newCode, setNewCode] = useState('');
   const [newLabelEn, setNewLabelEn] = useState('');
   const [newLabelTa, setNewLabelTa] = useState('');
+  const [newImageUrl, setNewImageUrl] = useState<string | null>(null);
   const [newSortOrder, setNewSortOrder] = useState('10');
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -74,6 +77,7 @@ function AdminCataloguesInner({
   const [editCode, setEditCode] = useState('');
   const [editLabelEn, setEditLabelEn] = useState('');
   const [editLabelTa, setEditLabelTa] = useState('');
+  const [editImageUrl, setEditImageUrl] = useState<string | null>(null);
   const [editSortOrder, setEditSortOrder] = useState('0');
   const [editActive, setEditActive] = useState(true);
   const [deletingItem, setDeletingItem] = useState<CatalogueItemRow | null>(null);
@@ -116,12 +120,14 @@ function AdminCataloguesInner({
           code: newCode.trim().toLowerCase(),
           labelEn: newLabelEn.trim(),
           labelTa: newLabelTa.trim() || undefined,
+          imageUrl: newImageUrl || undefined,
           sortOrder: Number(newSortOrder || 0),
         },
       });
       setNewCode('');
       setNewLabelEn('');
       setNewLabelTa('');
+      setNewImageUrl(null);
       setStatusMsg('Reference catalogue item added.');
       setReloadTick((n) => n + 1);
     } catch (err) {
@@ -160,6 +166,7 @@ function AdminCataloguesInner({
     setEditCode(item.code);
     setEditLabelEn(item.labelEn);
     setEditLabelTa(item.labelTa ?? '');
+    setEditImageUrl(item.imageUrl ?? null);
     setEditSortOrder(String(item.sortOrder));
     setEditActive(item.isActive);
   }
@@ -175,6 +182,7 @@ function AdminCataloguesInner({
       ...(codeLocked ? {} : { code: editCode.trim().toLowerCase() }),
       labelEn: editLabelEn.trim(),
       labelTa: editLabelTa.trim() ? editLabelTa.trim() : null,
+      imageUrl: editImageUrl ?? null,
       sortOrder: Number(editSortOrder || 0),
       isActive: editActive,
     };
@@ -302,6 +310,19 @@ function AdminCataloguesInner({
               className="w-full min-w-0"
               value={newSortOrder}
               onChange={(e) => setNewSortOrder(e.target.value)}
+            />
+          </div>
+          <div className="rounded-lg border border-kumo-fill bg-kumo-elevated p-3">
+            <label className="mb-1.5 block text-xs font-medium text-kumo-subtle">
+              Activity / Catalogue Image (optional — 4:3 Landscape recommended, 1200×900 px)
+            </label>
+            <ActivityImageUploader
+              value={newImageUrl}
+              onChange={setNewImageUrl}
+              uploadPath="/admin/catalogues/image"
+              accessToken={accessToken}
+              disabled={busy}
+              compact
             />
           </div>
           <Button
@@ -494,6 +515,19 @@ function AdminCataloguesInner({
                   />
                   <span>Active item</span>
                 </label>
+              </div>
+              <div className="rounded-lg border border-kumo-fill bg-kumo-elevated p-2.5">
+                <label className="mb-1.5 block text-xs font-medium text-kumo-subtle">
+                  Activity / Catalogue Image (4:3 Landscape)
+                </label>
+                <ActivityImageUploader
+                  value={editImageUrl}
+                  onChange={setEditImageUrl}
+                  uploadPath="/admin/catalogues/image"
+                  accessToken={accessToken}
+                  disabled={busy}
+                  compact
+                />
               </div>
               <div className="flex justify-end gap-2 border-t border-kumo-fill pt-3">
                 <Button

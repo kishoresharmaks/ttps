@@ -4,6 +4,7 @@ import { HomeExperienceSwitcher } from '../../components/HomeExperienceSwitcher'
 import { ResolvedFeaturedFarm } from '../../components/LandingShowcase';
 import {
   fetchLiveDistricts,
+  fetchPublicCatalogues,
   fetchPublicEvents,
   fetchPublicFarmAvailability,
   fetchPublicFarmReviews,
@@ -76,10 +77,11 @@ export default async function LocalizedHomePage({
   const selectedDistrictId = rawDistrictId?.trim() || undefined;
   const locale = resolveLocale(rawLocale);
 
-  const [districts, featured, events] = await Promise.all([
+  const [districts, featured, events, categories] = await Promise.all([
     fetchLiveDistricts(),
     fetchPublicFarms(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
     fetchPublicEvents({ districtId: selectedDistrictId, limit: 40 }),
+    fetchPublicCatalogues('FARM_CATEGORY'),
   ]);
   const selectedDistrictObj = selectedDistrictId
     ? districts.find((d) => d.id === selectedDistrictId)
@@ -154,6 +156,7 @@ export default async function LocalizedHomePage({
       <HomeExperienceSwitcher
         locale={locale}
         districts={districts}
+        categories={categories}
         featuredFarms={featuredFarms}
         totalVerifiedFarms={featured.pagination.total ?? featuredFarms.length}
         events={events}

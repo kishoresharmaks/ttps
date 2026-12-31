@@ -120,7 +120,7 @@ function FarmerEventsInner({ accessToken }: { accessToken: string | null }) {
   }, [accessToken, filterFarmId]);
 
   useEffect(() => {
-    void loadData();
+    queueMicrotask(() => { void loadData(); });
   }, [loadData]);
 
   if (!accessToken) {

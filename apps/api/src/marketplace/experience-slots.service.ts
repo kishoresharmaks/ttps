@@ -671,15 +671,25 @@ export class ExperienceSlotsService {
           },
           bookings: {
             where: {
-              slotDate: { gte: todayDate },
               OR: [
-                { status: { in: ['ARRIVAL_RESERVED', 'CONFIRMED', 'CHECKED_IN', 'COMPLETED'] } },
-                { status: 'PENDING_PAYMENT', expiresAt: { gt: now } },
+                { slotDate: { gte: todayDate } },
+                { endSlotDate: { gte: todayDate } },
+              ],
+              AND: [
+                {
+                  OR: [
+                    { status: { in: ['ARRIVAL_RESERVED', 'CONFIRMED', 'CHECKED_IN', 'COMPLETED'] } },
+                    { status: 'PENDING_PAYMENT', expiresAt: { gt: now } },
+                  ],
+                },
               ],
             },
             select: {
               slotDate: true,
               status: true,
+              bookingSlots: {
+                select: { slotDate: true },
+              },
             },
           },
         },
@@ -698,17 +708,26 @@ export class ExperienceSlotsService {
       where: { partnerUserId: farm.farmerUserId },
     });
 
-    const bookedDateSet = new Set(
-      farm.bookings.map((b) => b.slotDate.toISOString().slice(0, 10))
-    );
-    const completedDateSet = new Set(
-      farm.bookings
-        .filter((b) => b.status === 'COMPLETED')
-        .map((b) => b.slotDate.toISOString().slice(0, 10))
-    );
+    const bookedDateSet = new Set<string>();
+    const completedDateSet = new Set<string>();
+    for (const b of farm.bookings) {
+      const dates =
+        b.bookingSlots.length > 0
+          ? b.bookingSlots.map((bs) => bs.slotDate.toISOString().slice(0, 10))
+          : [b.slotDate.toISOString().slice(0, 10)];
+      for (const d of dates) {
+        bookedDateSet.add(d);
+        if (b.status === 'COMPLETED') completedDateSet.add(d);
+      }
+    }
 
+    const rzpKey = process.env['RAZORPAY_KEY_ID'] ?? '';
+    const rzpSecret = process.env['RAZORPAY_KEY_SECRET'] ?? '';
     const razorpayConfigured = Boolean(
-      process.env['RAZORPAY_KEY_ID'] && process.env['RAZORPAY_KEY_SECRET']
+      rzpKey &&
+      rzpSecret &&
+      !rzpKey.toUpperCase().includes('REPLACE_WITH') &&
+      !rzpSecret.toUpperCase().includes('REPLACE_WITH')
     );
 
     return {

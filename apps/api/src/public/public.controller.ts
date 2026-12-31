@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Inject, Param, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Get, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import {
@@ -16,6 +16,7 @@ import { Public, RequireMfa, RequirePermissions, RequireRoles } from '../auth/de
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { PublicService } from './public.service';
 import { ANALYTICS_REPORT_CATEGORIES, buildAnalyticsReportCsv } from './analytics-report';
+import { ShareContextService, type ShareEntityType } from './share-context.service';
 
 const analyticsExportQuerySchema = z.object({
   from: z.string().date().optional(),
@@ -31,7 +32,31 @@ const analyticsExportQuerySchema = z.object({
 @ApiTags('public-discovery')
 @Controller('public')
 export class PublicController {
-  constructor(@Inject(PublicService) private readonly publicService: PublicService) {}
+  constructor(
+    @Inject(PublicService) private readonly publicService: PublicService,
+    @Inject(ShareContextService) private readonly shareContextService: ShareContextService
+  ) {}
+
+  @Public()
+  @Get('share/:type/:id')
+  @ApiOperation({
+    summary:
+      'Get centralized public share context (canonical URL, title, description, and crawler-only OG image) for farmer, farm, or event',
+  })
+  getShareContext(
+    @Param('type') rawType: string,
+    @Param('id') id: string,
+    @Query('locale') rawLocale?: string
+  ) {
+    if (rawType !== 'farmer' && rawType !== 'farm' && rawType !== 'event') {
+      throw new NotFoundException({
+        code: 'INVALID_SHARE_TYPE',
+        message: 'Share type must be farmer, farm, or event',
+      });
+    }
+    const locale = rawLocale === 'ta' ? 'ta' : 'en';
+    return this.shareContextService.getShareContext(rawType as ShareEntityType, id, locale);
+  }
 
   @Public()
   @Get('farms')
@@ -49,6 +74,23 @@ export class PublicController {
   })
   getFarmBySlug(@Param('slug') slug: string) {
     return this.publicService.getPublicFarmBySlug(slug);
+  }
+
+  @Public()
+  @Get('farmers/:farmerId')
+  @ApiOperation({
+    summary:
+      'Get public-safe farmer profile, all published farms, and overall aggregated ratings/reviews',
+  })
+  getFarmerProfile(@Param('farmerId', ParseUUIDPipe) farmerId: string) {
+    return this.publicService.getPublicFarmerProfile(farmerId);
+  }
+
+  @Public()
+  @Get('events/:eventId')
+  @ApiOperation({ summary: 'Get a single published public farm event by ID' })
+  getPublicEventById(@Param('eventId', ParseUUIDPipe) eventId: string) {
+    return this.publicService.getPublicEventById(eventId);
   }
 
   @Public()

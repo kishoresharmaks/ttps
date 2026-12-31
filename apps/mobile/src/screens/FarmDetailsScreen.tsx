@@ -6,10 +6,12 @@ import {
   pickBilingualText,
 } from '@ttps/shared';
 import * as Clipboard from 'expo-clipboard';
+import * as SecureStore from 'expo-secure-store';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Dimensions,
+  KeyboardAvoidingView,
   Linking,
   Modal,
   NativeScrollEvent,
@@ -21,6 +23,7 @@ import {
   StatusBar,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -39,7 +42,9 @@ import {
   fetchMobileFarmReviews,
   fetchMobilePublicEvents,
   getMobileWebBaseUrl,
+  hasMobileTokenStorage,
   resolveMobileMediaUrl,
+  submitMobileFarmLead,
   trackMobileEvent,
 } from '../mobile-api';
 
@@ -48,6 +53,7 @@ export interface FarmDetailsScreenProps {
   locale: SupportedLocale;
   onBack: () => void;
   onBookExperience: (experienceId?: string) => void;
+  onOpenFarmer?: (farmerId: string) => void;
 }
 
 const CANVAS_GROUPED = '#F5F4F0';
@@ -123,6 +129,7 @@ export function FarmDetailsScreen({
   locale,
   onBack,
   onBookExperience,
+  onOpenFarmer,
 }: FarmDetailsScreenProps) {
   const t = getTranslations(locale);
   const insets = useSafeAreaInsets();
@@ -144,6 +151,97 @@ export function FarmDetailsScreen({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copiedMsg, setCopiedMsg] = useState<string | null>(null);
+  const [guestModalAction, setGuestModalAction] = useState<'call' | 'whatsapp' | null>(null);
+  const [guestName, setGuestName] = useState('');
+  const [guestPhone, setGuestPhone] = useState('');
+  const [guestLocation, setGuestLocation] = useState('');
+  const [guestError, setGuestError] = useState<string | null>(null);
+  const [guestSubmitting, setGuestSubmitting] = useState(false);
+
+  const GUEST_STORE_KEY = 'ttps_guest_lead_contact';
+
+  const openExternalContact = useCallback(
+    (kind: 'call' | 'whatsapp') => {
+      if (!farm) return;
+      if (kind === 'call' && farm.publicContactPhone) {
+        void Linking.openURL(buildPhoneCallUrl(farm.publicContactPhone));
+      } else if (kind === 'whatsapp' && farm.publicContactWhatsapp) {
+        void Linking.openURL(buildWhatsAppUrl(farm.publicContactWhatsapp));
+      }
+    },
+    [farm],
+  );
+
+  const handleContactPress = useCallback(
+    async (kind: 'call' | 'whatsapp') => {
+      if (!farm) return;
+      const action = kind === 'call' ? 'call_clicked' : 'whatsapp_clicked';
+
+      const tokens = await hasMobileTokenStorage().catch(() => null);
+      if (tokens?.accessToken) {
+        void submitMobileFarmLead({ farmId: farm.id, action });
+        openExternalContact(kind);
+        return;
+      }
+
+      try {
+        const raw = await SecureStore.getItemAsync(GUEST_STORE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as { name?: string; phone?: string; location?: string };
+          setGuestName(parsed.name ?? '');
+          setGuestPhone(parsed.phone ?? '');
+          setGuestLocation(parsed.location ?? '');
+        }
+      } catch {
+        // ignore storage errors
+      }
+      setGuestError(null);
+      setGuestModalAction(kind);
+    },
+    [farm, locale, openExternalContact],
+  );
+
+  const handleGuestLeadSubmit = useCallback(async () => {
+    if (!farm || !guestModalAction) return;
+    const cleanName = guestName.trim();
+    const cleanPhone = guestPhone.trim();
+    const cleanLocation = guestLocation.trim();
+    const digits = cleanPhone.replace(/[^0-9]/g, '');
+
+    if (cleanName.length < 2) {
+      setGuestError('Please enter your name.');
+      return;
+    }
+    if (digits.length < 10 || digits.length > 15) {
+      setGuestError('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+    if (cleanLocation.length < 2) {
+      setGuestError('Please enter your city or location.');
+      return;
+    }
+
+    setGuestSubmitting(true);
+    setGuestError(null);
+    try {
+      await SecureStore.setItemAsync(
+        GUEST_STORE_KEY,
+        JSON.stringify({ name: cleanName, phone: cleanPhone, location: cleanLocation }),
+      ).catch(() => {});
+      await submitMobileFarmLead({
+        farmId: farm.id,
+        action: guestModalAction === 'call' ? 'call_clicked' : 'whatsapp_clicked',
+        guestName: cleanName,
+        guestPhone: cleanPhone,
+        guestLocation: cleanLocation,
+      });
+      const kindToOpen = guestModalAction;
+      setGuestModalAction(null);
+      openExternalContact(kindToOpen);
+    } finally {
+      setGuestSubmitting(false);
+    }
+  }, [farm, guestLocation, guestModalAction, guestName, guestPhone, openExternalContact]);
 
   const loadFarm = useCallback(async () => {
     setLoading(true);
@@ -166,6 +264,10 @@ export function FarmDetailsScreen({
         farmId: detail.id,
         districtId: detail.district.id,
         locale,
+      });
+      void submitMobileFarmLead({
+        farmId: detail.id,
+        action: 'profile_viewed',
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load farm details');
@@ -402,9 +504,17 @@ export function FarmDetailsScreen({
                 <Text style={styles.hostAvatarText}>{hostInitial}</Text>
               </View>
               <View style={styles.flexOne}>
-                <Text style={styles.hostName}>
-                  {locale === 'ta' ? `விருந்தோம்பல்: ${hostName}` : `Hosted by ${hostName}`}
-                </Text>
+                {farm.farmerId && onOpenFarmer ? (
+                  <Pressable onPress={() => onOpenFarmer(farm.farmerId!)}>
+                    <Text style={[styles.hostName, { color: FOREST_GREEN }]}>
+                      {locale === 'ta' ? `விருந்தோம்பல்: ${hostName} →` : `Hosted by ${hostName} →`}
+                    </Text>
+                  </Pressable>
+                ) : (
+                  <Text style={styles.hostName}>
+                    {locale === 'ta' ? `விருந்தோம்பல்: ${hostName}` : `Hosted by ${hostName}`}
+                  </Text>
+                )}
                 <Text style={styles.hostSub}>
                   {districtName}
                   {farm.approvedCapacity !== null
@@ -529,15 +639,52 @@ export function FarmDetailsScreen({
                   <Text style={styles.pillGroupLabel}>
                     {locale === 'ta' ? 'செயல்பாடுகள்' : 'Activities'}
                   </Text>
-                  <View style={styles.pillWrap}>
-                    {farm.activities.map((act) => (
-                      <View key={act.id} style={styles.amenityPill}>
-                        <Text style={styles.amenityPillText}>
-                          {pickBilingualText({ en: act.nameEn, ta: act.nameTa }, locale)}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
+                  {farm.activities.some((a) => a.imageUrl) ? (
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={{ gap: 12, paddingVertical: 4 }}
+                    >
+                      {farm.activities.map((act) => {
+                        const actTitle = pickBilingualText(
+                          { en: act.nameEn, ta: act.nameTa },
+                          locale,
+                        );
+                        return (
+                          <View
+                            key={act.id}
+                            style={{
+                              width: 172,
+                              gap: 6,
+                            }}
+                          >
+                            {act.imageUrl ? (
+                              <FarmImage
+                                url={act.imageUrl}
+                                fallbackTitle={actTitle}
+                                aspectRatio={4 / 3}
+                                borderRadius={14}
+                                style={{ width: 172 }}
+                              />
+                            ) : null}
+                            <Text style={{ fontSize: 13, fontWeight: '600', color: '#222222' }}>
+                              {actTitle}
+                            </Text>
+                          </View>
+                        );
+                      })}
+                    </ScrollView>
+                  ) : (
+                    <View style={styles.pillWrap}>
+                      {farm.activities.map((act) => (
+                        <View key={act.id} style={styles.amenityPill}>
+                          <Text style={styles.amenityPillText}>
+                            {pickBilingualText({ en: act.nameEn, ta: act.nameTa }, locale)}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
                 </View>
               ) : null}
               {farm.foodItems.length > 0 ? (
@@ -649,6 +796,23 @@ export function FarmDetailsScreen({
                   <Text style={styles.reviewBody}>
                     {r.comment || 'Enjoyed a wonderful visit.'}
                   </Text>
+                  {r.hostReply ? (
+                    <View
+                      style={{
+                        marginTop: 8,
+                        borderRadius: 10,
+                        backgroundColor: FOREST_SOFT,
+                        padding: 10,
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: FOREST_GREEN }}>
+                        Host Reply
+                      </Text>
+                      <Text style={{ fontSize: 12, color: '#18241C', marginTop: 2 }}>
+                        {r.hostReply}
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
               ))
             ) : (
@@ -713,15 +877,7 @@ export function FarmDetailsScreen({
             <View style={styles.actionGridRow}>
               {farm.publicContactPhone ? (
                 <SpringButton
-                  onPress={() => {
-                    trackMobileEvent({
-                      eventType: 'call_clicked',
-                      farmId: farm.id,
-                      districtId: farm.district.id,
-                      locale,
-                    });
-                    void Linking.openURL(buildPhoneCallUrl(farm.publicContactPhone!));
-                  }}
+                  onPress={() => void handleContactPress('call')}
                   containerStyle={styles.flexOne}
                   style={styles.contactPrimaryBtn}
                 >
@@ -730,15 +886,7 @@ export function FarmDetailsScreen({
               ) : null}
               {farm.publicContactWhatsapp ? (
                 <SpringButton
-                  onPress={() => {
-                    trackMobileEvent({
-                      eventType: 'whatsapp_clicked',
-                      farmId: farm.id,
-                      districtId: farm.district.id,
-                      locale,
-                    });
-                    void Linking.openURL(buildWhatsAppUrl(farm.publicContactWhatsapp!));
-                  }}
+                  onPress={() => void handleContactPress('whatsapp')}
                   containerStyle={styles.flexOne}
                   style={styles.contactAccentBtn}
                 >
@@ -856,6 +1004,129 @@ export function FarmDetailsScreen({
             </View>
           ) : null}
         </View>
+      </Modal>
+
+      {/* Guest Lead Capture Modal */}
+      <Modal
+        visible={guestModalAction !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!guestSubmitting) setGuestModalAction(null);
+        }}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={{
+            flex: 1,
+            justifyContent: 'center',
+            padding: 20,
+            backgroundColor: 'rgba(0,0,0,0.52)',
+          }}
+        >
+          <View
+            style={{
+              backgroundColor: '#FFFFFF',
+              borderRadius: 24,
+              padding: 22,
+              gap: 12,
+            }}
+          >
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={{ fontSize: 18, fontWeight: '700', color: '#18241C' }}>
+                {guestModalAction === 'call' ? 'Connect via Phone' : 'Connect via WhatsApp'}
+              </Text>
+              <Pressable
+                onPress={() => setGuestModalAction(null)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+              >
+                <AppIcon name="x" size={20} color="#647068" strokeWidth={2.2} />
+              </Pressable>
+            </View>
+
+            <Text style={{ fontSize: 13, color: '#647068', lineHeight: 18 }}>
+              Share your quick details so the host of {farm.name} knows who is reaching out.
+            </Text>
+
+            {guestError ? (
+              <View style={{ backgroundColor: '#FEF2F2', borderRadius: 12, padding: 10 }}>
+                <Text style={{ fontSize: 12, color: '#B91C1C', fontWeight: '600' }}>
+                  {guestError}
+                </Text>
+              </View>
+            ) : null}
+
+            <TextInput
+              value={guestName}
+              onChangeText={setGuestName}
+              placeholder="Your Name *"
+              placeholderTextColor="#8B948E"
+              style={{
+                borderWidth: 1,
+                borderColor: '#DCE2DE',
+                borderRadius: 12,
+                paddingHorizontal: 14,
+                paddingVertical: 11,
+                fontSize: 14,
+                color: '#18241C',
+              }}
+            />
+            <TextInput
+              value={guestPhone}
+              onChangeText={setGuestPhone}
+              keyboardType="phone-pad"
+              placeholder="Mobile Number (10 digits) *"
+              placeholderTextColor="#8B948E"
+              style={{
+                borderWidth: 1,
+                borderColor: '#DCE2DE',
+                borderRadius: 12,
+                paddingHorizontal: 14,
+                paddingVertical: 11,
+                fontSize: 14,
+                color: '#18241C',
+              }}
+            />
+            <TextInput
+              value={guestLocation}
+              onChangeText={setGuestLocation}
+              placeholder="Your City / Location *"
+              placeholderTextColor="#8B948E"
+              style={{
+                borderWidth: 1,
+                borderColor: '#DCE2DE',
+                borderRadius: 12,
+                paddingHorizontal: 14,
+                paddingVertical: 11,
+                fontSize: 14,
+                color: '#18241C',
+              }}
+            />
+
+            <SpringButton
+              onPress={() => void handleGuestLeadSubmit()}
+              style={{
+                backgroundColor: guestModalAction === 'call' ? FOREST_GREEN : '#E0740F',
+                borderRadius: 999,
+                paddingVertical: 13,
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginTop: 4,
+                opacity: guestSubmitting ? 0.65 : 1,
+              }}
+            >
+              <Text style={{ color: '#FFFFFF', fontSize: 15, fontWeight: '700' }}>
+                {guestSubmitting
+                  ? 'Connecting...'
+                  : guestModalAction === 'call'
+                    ? 'Continue to Call'
+                    : 'Continue to WhatsApp'}
+              </Text>
+            </SpringButton>
+          </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Full-Screen Photo Lightbox */}

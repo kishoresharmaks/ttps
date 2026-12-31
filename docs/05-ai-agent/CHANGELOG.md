@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-31 — Local production readiness repairs
+- Corrected Prisma CLI environment discovery to read `apps/api/.env` before the workspace root file, matching the VPS deployment layout.
+- Corrected Prisma 7 runtime helper imports in booking, finance, governance, and wallet paths.
+- Enforced production API configuration checks for database, MFA key, HTTPS public URLs, and CORS origins.
+- Limited registered farm-lead contact details to active CUSTOMER accounts.
+- Removed build-time Google Fonts fetching from web and portal; both now use system font stacks.
+- Cleared portal React lint errors and corrected event JSON-LD escaping.
+
+
 Record user-visible, API, schema, security, operational and documentation changes.
 
 Format:

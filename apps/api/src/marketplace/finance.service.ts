@@ -32,7 +32,8 @@ import {
   maskAccountNumber,
   todayInIndia,
 } from '@ttps/shared';
-import { Prisma, PrismaClient } from '../../generated/prisma/client';
+import { JsonNull } from '@prisma/client/runtime/client';
+import type { Prisma, PrismaClient } from '../../generated/prisma/client';
 import { RequestMeta } from '../auth/auth.service';
 import { AuthenticatedUser } from '../auth/auth.types';
 import { isSandboxPaymentsEnabled } from '../config/env';
@@ -147,7 +148,7 @@ export class FinanceService {
       const before = await tx.platformCommercialConfig.findUnique({ where: { id: 'default' } });
       const { reason, ...changes } = dto;
       const after = await tx.platformCommercialConfig.upsert({ where: { id: 'default' }, update: { ...changes, updatedById: actor.userId }, create: { id: 'default', defaultCommissionBps: 0, defaultPlatformFeePaise: 0, fullRefundNoticeHours: 24, partialRefundNoticeHours: 6, partialRefundBps: 5000, ...changes, updatedById: actor.userId } });
-      await tx.auditLog.create({ data: { actorUserId: actor.userId, actorRole: actor.roles.join(','), action: 'PLATFORM_FEATURE_SETTINGS_UPDATED', targetType: 'PlatformCommercialConfig', targetId: 'default', oldState: before ? { smsOtpEnabled: before.smsOtpEnabled, payOnArrivalEnabled: before.payOnArrivalEnabled, payOnArrivalMaxActivePerCustomer: before.payOnArrivalMaxActivePerCustomer, loyaltyPointsPer100Inr: before.loyaltyPointsPer100Inr } : Prisma.JsonNull, newState: changes, reason, ipAddress: meta.ipAddress ?? null } });
+      await tx.auditLog.create({ data: { actorUserId: actor.userId, actorRole: actor.roles.join(','), action: 'PLATFORM_FEATURE_SETTINGS_UPDATED', targetType: 'PlatformCommercialConfig', targetId: 'default', oldState: before ? { smsOtpEnabled: before.smsOtpEnabled, payOnArrivalEnabled: before.payOnArrivalEnabled, payOnArrivalMaxActivePerCustomer: before.payOnArrivalMaxActivePerCustomer, loyaltyPointsPer100Inr: before.loyaltyPointsPer100Inr } : JsonNull, newState: changes, reason, ipAddress: meta.ipAddress ?? null } });
       return after;
     });
     return this.getFeatureSettings();
@@ -248,7 +249,7 @@ export class FinanceService {
                 partialRefundNoticeHours: existing.partialRefundNoticeHours,
                 partialRefundBps: existing.partialRefundBps,
               }
-            : Prisma.JsonNull,
+            : JsonNull,
           newState: {
             defaultCommissionBps: updated.defaultCommissionBps,
             defaultPlatformFeePaise: updated.defaultPlatformFeePaise,
@@ -348,7 +349,7 @@ export class FinanceService {
                 platformFeePaise: existing.platformFeePaise,
                 notes: existing.notes,
               }
-            : Prisma.JsonNull,
+            : JsonNull,
           newState: {
             partnerUserId,
             targetRoles: roleCodes,
@@ -1859,7 +1860,7 @@ export class FinanceService {
                 destinationSummary: formatPayoutDestinationSummary(existing),
                 hasPan: Boolean(existing.panNumber),
               }
-            : Prisma.JsonNull,
+            : JsonNull,
           newState: {
             preferredMethod: updated.preferredMethod,
             destinationSummary: formatPayoutDestinationSummary(updated),

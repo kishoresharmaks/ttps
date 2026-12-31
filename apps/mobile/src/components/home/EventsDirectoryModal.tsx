@@ -28,7 +28,6 @@ import { DistrictPickerSheet } from './DistrictPickerSheet';
 export type EventsDirectoryFilter = 'ALL' | 'EVENTS' | FarmEventCategory;
 
 const FOREST_GREEN = '#244B35';
-const FOREST_SOFT = '#EBF2ED';
 const CANVAS_WHITE = '#FFFFFF';
 const TEXT_PRIMARY = '#18241C';
 const TEXT_SECONDARY = '#647068';

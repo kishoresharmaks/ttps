@@ -2,11 +2,15 @@ import { Inject, Injectable, NotFoundException, ServiceUnavailableException } fr
 import { AdminAnalyticsQuery, PublicFarmsQuery, RecordPublicAnalyticsEventRequest, todayInIndia } from '@ttps/shared';
 import { Prisma, PrismaClient } from '../../generated/prisma/client';
 import { paginateDateIdKeyset } from '../common/cursor-pagination';
+import { FarmRankingService } from '../promotions/farm-ranking.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
 export class PublicService {
-  constructor(@Inject(PrismaService) private readonly prismaService: PrismaService) {}
+  constructor(
+    @Inject(PrismaService) private readonly prismaService: PrismaService,
+    @Inject(FarmRankingService) private readonly farmRankingService: FarmRankingService
+  ) {}
 
   private requireDb(): PrismaClient {
     if (!this.prismaService.client) {
@@ -56,6 +60,19 @@ export class PublicService {
           { taluk: { contains: query.search, mode: 'insensitive' } },
           { description: { contains: query.search, mode: 'insensitive' } },
           { descriptionTa: { contains: query.search, mode: 'insensitive' } },
+          { district: { nameEn: { contains: query.search, mode: 'insensitive' } } },
+          { district: { nameTa: { contains: query.search, mode: 'insensitive' } } },
+          { district: { code: { contains: query.search, mode: 'insensitive' } } },
+          {
+            activities: {
+              some: {
+                OR: [
+                  { nameEn: { contains: query.search, mode: 'insensitive' } },
+                  { nameTa: { contains: query.search, mode: 'insensitive' } },
+                ],
+              },
+            },
+          },
         ],
       });
     }
@@ -81,6 +98,7 @@ export class PublicService {
             name: true,
             nameTa: true,
             city: true,
+            districtId: true,
             villageArea: true,
             taluk: true,
             partnerType: true,
@@ -116,16 +134,84 @@ export class PublicService {
       categoryCodes.length > 0
         ? await prisma.referenceCatalogueItem.findMany({
             where: { category: 'FARM_CATEGORY', code: { in: categoryCodes } },
-            select: { code: true, labelEn: true, labelTa: true },
+            select: { code: true, labelEn: true, labelTa: true, imageUrl: true },
           })
         : [];
     const categoryByCode = new Map(categoryItems.map((c) => [c.code, c]));
 
-    return {
-      items: items.map((item) => ({
+    const farmIds = items.map((item) => item.id);
+    const ratingGroups =
+      farmIds.length > 0
+        ? await prisma.bookingReview.groupBy({
+            by: ['farmId'],
+            where: { farmId: { in: farmIds }, moderationStatus: 'PUBLISHED' },
+            _avg: { rating: true },
+            _count: { _all: true },
+          })
+        : [];
+    const ratingByFarmId = new Map(
+      ratingGroups.map((row) => [
+        row.farmId,
+        {
+          averageRating:
+            row._count._all > 0 && row._avg.rating !== null
+              ? Number(row._avg.rating.toFixed(1))
+              : null,
+          reviewCount: row._count._all,
+        },
+      ])
+    );
+
+    const enrichedItems = items.map((item) => {
+      const ratingMeta = ratingByFarmId.get(item.id) ?? {
+        averageRating: null,
+        reviewCount: 0,
+      };
+      return {
         ...item,
+        averageRating: ratingMeta.averageRating,
+        reviewCount: ratingMeta.reviewCount,
         category: item.categoryCode ? (categoryByCode.get(item.categoryCode) ?? null) : null,
-      })),
+      };
+    });
+
+    if (query.sort === 'top_rated') {
+      enrichedItems.sort((a, b) => {
+        const ra = a.averageRating ?? -1;
+        const rb = b.averageRating ?? -1;
+        if (rb !== ra) return rb - ra;
+        return b.reviewCount - a.reviewCount;
+      });
+    }
+
+    const ranked = await this.farmRankingService.rankFarms(enrichedItems, {
+      districtId: query.districtId,
+      search: query.search,
+      categoryCode: query.categoryCode,
+      skipSponsored: query.sort === 'top_rated',
+    });
+
+    const finalItems =
+      query.sort === 'top_rated'
+        ? enrichedItems.map((item, idx) => ({
+            ...item,
+            isSponsored: false,
+            sponsoredLabel: null as 'Promoted' | null,
+            campaignId: null as string | null,
+            placementType: 'ORGANIC' as const,
+            searchPosition: idx + 1,
+          }))
+        : ranked.map((r) => ({
+            ...r.item,
+            isSponsored: r.isSponsored,
+            sponsoredLabel: r.sponsoredLabel,
+            campaignId: r.campaignId,
+            placementType: r.placementType,
+            searchPosition: r.searchPosition,
+          }));
+
+    return {
+      items: finalItems,
       pagination: farmsPage.pagination,
     };
   }
@@ -141,6 +227,7 @@ export class PublicService {
       select: {
         id: true,
         slug: true,
+        farmerUserId: true,
         name: true,
         nameTa: true,
         story: true,
@@ -195,7 +282,14 @@ export class PublicService {
         },
         activities: {
           orderBy: { createdAt: 'asc' },
-          select: { id: true, nameEn: true, nameTa: true, descriptionEn: true, descriptionTa: true },
+          select: {
+            id: true,
+            nameEn: true,
+            nameTa: true,
+            descriptionEn: true,
+            descriptionTa: true,
+            imageUrl: true,
+          },
         },
         facilities: {
           orderBy: { createdAt: 'asc' },
@@ -225,7 +319,7 @@ export class PublicService {
     const category = farm.categoryCode
       ? await prisma.referenceCatalogueItem.findUnique({
           where: { category_code: { category: 'FARM_CATEGORY', code: farm.categoryCode } },
-          select: { code: true, labelEn: true, labelTa: true },
+          select: { code: true, labelEn: true, labelTa: true, imageUrl: true },
         })
       : null;
 
@@ -244,6 +338,7 @@ export class PublicService {
         farm.partnerType === 'INDEPENDENT' ? (farm.farmerUser.partnerProfile ?? null) : null,
       categoryCode: farm.categoryCode,
       category,
+      farmerId: farm.farmerUserId,
       farmerDisplayName: farm.farmerUser.farmerProfile?.displayName ?? null,
       address: farm.address,
       villageArea: farm.villageArea,
@@ -277,6 +372,218 @@ export class PublicService {
       activities: farm.activities,
       facilities: farm.facilities,
       foodItems: farm.foodItems,
+    };
+  }
+
+  async getPublicFarmerProfile(farmerId: string) {
+    const prisma = this.requireDb();
+    const farms = await prisma.farm.findMany({
+      where: {
+        farmerUserId: farmerId,
+        status: 'PUBLISHED',
+        district: { state: 'LIVE' },
+      },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        slug: true,
+        farmerUserId: true,
+        name: true,
+        nameTa: true,
+        city: true,
+        villageArea: true,
+        hasDining: true,
+        hasFarmStay: true,
+        groupVisitSuitable: true,
+        approvedCapacity: true,
+        district: { select: { id: true, code: true, nameEn: true, nameTa: true } },
+        media: {
+          where: { moderationStatus: 'APPROVED' },
+          orderBy: [{ isCover: 'desc' }, { sortOrder: 'asc' }],
+          take: 1,
+          select: { url: true },
+        },
+      },
+    });
+
+    if (farms.length === 0) {
+      throw new NotFoundException({
+        code: 'PUBLIC_FARMER_NOT_FOUND',
+        message: 'Farmer profile not found or has no published farms',
+      });
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: farmerId },
+      select: {
+        id: true,
+        createdAt: true,
+        farmerProfile: { select: { displayName: true, bio: true, createdAt: true } },
+      },
+    });
+
+    const farmIds = farms.map((f) => f.id);
+    const [farmRatingGroups, breakdownRows, recentReviews] = await Promise.all([
+      prisma.bookingReview.groupBy({
+        by: ['farmId'],
+        where: { farmId: { in: farmIds }, moderationStatus: 'PUBLISHED' },
+        _avg: { rating: true },
+        _count: { _all: true },
+      }),
+      prisma.bookingReview.groupBy({
+        by: ['rating'],
+        where: { farmId: { in: farmIds }, moderationStatus: 'PUBLISHED' },
+        _count: { _all: true },
+      }),
+      prisma.bookingReview.findMany({
+        where: { farmId: { in: farmIds }, moderationStatus: 'PUBLISHED' },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+        select: {
+          id: true,
+          rating: true,
+          comment: true,
+          hostReply: true,
+          hostRepliedAt: true,
+          createdAt: true,
+          customer: { select: { fullName: true } },
+          farm: { select: { slug: true, name: true, nameTa: true } },
+        },
+      }),
+    ]);
+
+    const ratingByFarm = new Map(
+      farmRatingGroups.map((g) => [
+        g.farmId,
+        {
+          averageRating:
+            g._count._all > 0 && g._avg.rating !== null
+              ? Number(g._avg.rating.toFixed(1))
+              : null,
+          reviewCount: g._count._all,
+        },
+      ])
+    );
+
+    const breakdown: Record<number, number> = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+    let totalReviews = 0;
+    let weightedSum = 0;
+    for (const row of breakdownRows) {
+      const star = Math.min(5, Math.max(1, row.rating));
+      breakdown[star] = row._count._all;
+      totalReviews += row._count._all;
+      weightedSum += star * row._count._all;
+    }
+
+    const averageRating =
+      totalReviews > 0 ? Number((weightedSum / totalReviews).toFixed(1)) : null;
+
+    const districtMap = new Map<string, { id: string; nameEn: string; nameTa: string }>();
+    for (const f of farms) {
+      districtMap.set(f.district.id, {
+        id: f.district.id,
+        nameEn: f.district.nameEn,
+        nameTa: f.district.nameTa,
+      });
+    }
+
+    return {
+      id: farmerId,
+      displayName: user?.farmerProfile?.displayName || 'TTPS Verified Host',
+      bio: user?.farmerProfile?.bio ?? null,
+      memberSince: (user?.farmerProfile?.createdAt ?? user?.createdAt ?? new Date()).toISOString(),
+      totalFarms: farms.length,
+      districts: Array.from(districtMap.values()),
+      ratingSummary: {
+        averageRating,
+        totalReviews,
+        breakdown,
+      },
+      farms: farms.map((f) => {
+        const rm = ratingByFarm.get(f.id) ?? { averageRating: null, reviewCount: 0 };
+        return {
+          id: f.id,
+          slug: f.slug,
+          name: f.name,
+          nameTa: f.nameTa,
+          city: f.city,
+          villageArea: f.villageArea,
+          hasDining: f.hasDining,
+          hasFarmStay: f.hasFarmStay,
+          groupVisitSuitable: f.groupVisitSuitable,
+          approvedCapacity: f.approvedCapacity,
+          district: f.district,
+          coverUrl: f.media[0]?.url ?? null,
+          averageRating: rm.averageRating,
+          reviewCount: rm.reviewCount,
+        };
+      }),
+      recentReviews: recentReviews.map((r) => ({
+        id: r.id,
+        rating: r.rating,
+        comment: r.comment,
+        hostReply: r.hostReply,
+        hostRepliedAt: r.hostRepliedAt?.toISOString() ?? null,
+        reviewerName: r.customer.fullName || 'Verified Guest',
+        createdAt: r.createdAt.toISOString(),
+        farmSlug: r.farm.slug,
+        farmName: r.farm.name,
+        farmNameTa: r.farm.nameTa,
+      })),
+    };
+  }
+
+  async getPublicEventById(eventId: string) {
+    const prisma = this.requireDb();
+    const ev = await prisma.farmEvent.findFirst({
+      where: {
+        id: eventId,
+        status: 'PUBLISHED',
+        farm: { status: 'PUBLISHED', district: { state: 'LIVE' } },
+      },
+      include: {
+        farm: {
+          select: {
+            id: true,
+            slug: true,
+            name: true,
+            nameTa: true,
+            city: true,
+            districtId: true,
+            villageArea: true,
+            farmerUserId: true,
+            publicContactPhone: true,
+            publicContactWhatsapp: true,
+            publicContactConsent: true,
+            district: { select: { id: true, code: true, nameEn: true, nameTa: true, stateName: true } },
+            media: {
+              where: { moderationStatus: 'APPROVED' },
+              orderBy: [{ isCover: 'desc' }, { sortOrder: 'asc' }],
+              take: 1,
+              select: { url: true },
+            },
+          },
+        },
+      },
+    });
+
+    if (!ev) {
+      throw new NotFoundException({
+        code: 'PUBLIC_EVENT_NOT_FOUND',
+        message: 'Published event not found',
+      });
+    }
+
+    return {
+      ...ev,
+      eventDate: ev.eventDate.toISOString(),
+      endDate: ev.endDate?.toISOString() ?? null,
+      farm: {
+        ...ev.farm,
+        publicContactPhone: ev.farm.publicContactConsent ? ev.farm.publicContactPhone : null,
+        publicContactWhatsapp: ev.farm.publicContactConsent ? ev.farm.publicContactWhatsapp : null,
+        coverUrl: ev.farm.media[0]?.url ?? null,
+      },
     };
   }
 

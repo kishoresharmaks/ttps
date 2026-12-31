@@ -2,9 +2,10 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { defineConfig } from 'prisma/config';
 
-const rootEnv = path.resolve(import.meta.dirname, '../../.env');
-if (existsSync(rootEnv) && typeof process.loadEnvFile === 'function') {
-  process.loadEnvFile(rootEnv);
+const envFile = [path.resolve(import.meta.dirname, '.env'), path.resolve(import.meta.dirname, '../../.env')]
+  .find(existsSync);
+if (envFile && typeof process.loadEnvFile === 'function') {
+  process.loadEnvFile(envFile);
 }
 
 export default defineConfig({

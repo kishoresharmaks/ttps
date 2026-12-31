@@ -13,8 +13,10 @@ import {
   FarmStatus,
   validateFarmTransition,
 } from '@ttps/shared';
-import { Prisma, PrismaClient } from '../../generated/prisma/client';
+import { PrismaClientKnownRequestError } from '@prisma/client/runtime/client';
+import type { PrismaClient } from '../../generated/prisma/client';
 import { RequestMeta } from '../auth/auth.service';
+import { FarmVerificationService } from '../farm-verification/farm-verification.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   executeOwnerCloneRejectedFarm,
@@ -27,7 +29,8 @@ import { FarmerFarmsService } from './farmer-farms.service';
 export class FarmerLifecycleService {
   constructor(
     @Inject(PrismaService) private readonly prismaService: PrismaService,
-    @Inject(FarmerFarmsService) private readonly farmsService: FarmerFarmsService
+    @Inject(FarmerFarmsService) private readonly farmsService: FarmerFarmsService,
+    @Inject(FarmVerificationService) private readonly verificationService: FarmVerificationService
   ) {}
 
   private requireDb(): PrismaClient {
@@ -192,6 +195,8 @@ export class FarmerLifecycleService {
           ipAddress: meta.ipAddress ?? null,
         },
       });
+
+      await this.verificationService.handleFarmSubmitted(farmId, farmerUserId, meta, tx);
 
       return updated;
     });
@@ -443,7 +448,7 @@ export class FarmerLifecycleService {
         return created;
       });
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      if (error instanceof PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException({
           code: 'DDDP_REQUEST_ALREADY_PENDING',
           message: 'A DDDP support request is already pending for this farm',

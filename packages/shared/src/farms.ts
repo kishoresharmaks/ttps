@@ -106,12 +106,22 @@ export const updateFarmDetailsSchema = z
     message: 'At least one farm field must be provided',
   });
 
+export const ACTIVITY_IMAGE_SPEC = {
+  aspectRatioLabel: '4:3 Landscape',
+  recommendedWidth: 1200,
+  recommendedHeight: 900,
+  ratioValue: 4 / 3,
+  ratioTolerance: 0.25,
+  allowedFormats: 'JPEG, PNG, WebP',
+} as const;
+
 export const bilingualItemSchema = z
   .object({
     nameEn: z.string().trim().min(1).max(160).optional(),
     nameTa: z.string().trim().min(1).max(160).optional(),
     descriptionEn: z.string().trim().max(1000).nullable().optional(),
     descriptionTa: z.string().trim().max(1000).nullable().optional(),
+    imageUrl: z.string().trim().max(1000).nullable().optional(),
   })
   .refine((item) => Boolean(item.nameEn || item.nameTa), {
     message: 'Item name is required in English or Tamil',

@@ -1,0 +1,76 @@
+@import 'tailwindcss';
+@import 'uniwind';
+
+/* TTPS Vayal Organic Modernism — gluestack-ui v5 + UniWind Semantic Tokens */
+@layer theme {
+  :where(.light, .light *) {
+    --background: 250 249 246;          /* #FAF9F6 Warm Alabaster */
+    --foreground: 24 36 28;             /* #18241C Primary Text */
+    --card: 255 255 255;                /* #FFFFFF Surface */
+    --popover: 255 255 255;
+    --popover-foreground: 24 36 28;
+    --primary: 19 56 34;                /* #133822 Deep Harvest Green */
+    --primary-foreground: 250 249 246;  /* #FAF9F6 Text on Primary */
+    --secondary: 242 236 225;           /* #F2ECE1 Sand Surface */
+    --secondary-foreground: 19 56 34;
+    --muted: 231 239 233;               /* #E7EFE9 Soft Sage */
+    --muted-foreground: 104 115 107;    /* #68736B Muted Text */
+    --accent: 212 101 47;               /* #D4652F Terracotta Accent */
+    --accent-foreground: 255 255 255;
+    --accent-soft: 253 242 236;         /* #FDF2EC Warm Terracotta Tint */
+    --destructive: 180 35 24;           /* #B42318 Error */
+    --success: 29 107 66;               /* #1D6B42 Success */
+    --warning: 154 91 19;               /* #9A5B13 Warning */
+    --border: 223 216 200;              /* #DFD8C8 Border */
+    --input: 197 187 166;               /* #C5BBA6 Border Strong */
+    --ring: 19 56 34;
+  }
+
+  @media (prefers-color-scheme: light) {
+    :root:not(:where(.light, .light *, .dark, .dark *)) {
+      --background: 250 249 246;
+      --foreground: 24 36 28;
+      --card: 255 255 255;
+      --popover: 255 255 255;
+      --popover-foreground: 24 36 28;
+      --primary: 19 56 34;
+      --primary-foreground: 250 249 246;
+      --secondary: 242 236 225;
+      --secondary-foreground: 19 56 34;
+      --muted: 231 239 233;
+      --muted-foreground: 104 115 107;
+      --accent: 212 101 47;
+      --accent-foreground: 255 255 255;
+      --accent-soft: 253 242 236;
+      --destructive: 180 35 24;
+      --success: 29 107 66;
+      --warning: 154 91 19;
+      --border: 223 216 200;
+      --input: 197 187 166;
+      --ring: 19 56 34;
+    }
+  }
+}
+
+@theme inline {
+  --color-background: rgb(var(--background));
+  --color-foreground: rgb(var(--foreground));
+  --color-card: rgb(var(--card));
+  --color-popover: rgb(var(--popover));
+  --color-popover-foreground: rgb(var(--popover-foreground));
+  --color-primary: rgb(var(--primary));
+  --color-primary-foreground: rgb(var(--primary-foreground));
+  --color-secondary: rgb(var(--secondary));
+  --color-secondary-foreground: rgb(var(--secondary-foreground));
+  --color-muted: rgb(var(--muted));
+  --color-muted-foreground: rgb(var(--muted-foreground));
+  --color-accent: rgb(var(--accent));
+  --color-accent-foreground: rgb(var(--accent-foreground));
+  --color-accent-soft: rgb(var(--accent-soft));
+  --color-destructive: rgb(var(--destructive));
+  --color-success: rgb(var(--success));
+  --color-warning: rgb(var(--warning));
+  --color-border: rgb(var(--border));
+  --color-input: rgb(var(--input));
+  --color-ring: rgb(var(--ring));
+}

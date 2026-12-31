@@ -68,12 +68,17 @@ function FarmerSlotsHubInner({
       <ConsolePageHeader
         eyebrow="Visit Schedule"
         title="Packages & Availability Slots"
-        subtitle="Create farm visit packages, open single or recurring dates, pause/reopen slots, and quote group visit requests."
+        subtitle="Create farm visit packages, open single or recurring dates, and pause or reopen slots."
         icon={<ClockIcon size={20} weight="duotone" />}
         actions={
-          <ConsoleLinkButton href="/farmer/bookings" variant="secondary">
-            <span>View All Bookings</span>
-          </ConsoleLinkButton>
+          <div className="flex flex-wrap gap-2">
+            <ConsoleLinkButton href="/farmer/groups" variant="secondary">
+              <span>Group Requests</span>
+            </ConsoleLinkButton>
+            <ConsoleLinkButton href="/farmer/bookings" variant="secondary">
+              <span>View All Bookings</span>
+            </ConsoleLinkButton>
+          </div>
         }
       />
 

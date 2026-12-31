@@ -12,6 +12,7 @@ import {
 } from '@ttps/shared';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { ActivityImageUploader } from '../../../../../components/ActivityImageUploader';
 import { FarmerFarmHeader, FarmerFarmHeaderData } from '../../../../../components/FarmerFarmHeader';
 import { FarmerShell } from '../../../../../components/FarmerShell';
 import {
@@ -26,12 +27,14 @@ interface CataloguePresetOption {
   code: string;
   labelEn: string;
   labelTa: string | null;
+  imageUrl?: string | null;
 }
 
 interface BilingualItemRow {
   nameEn: string;
   nameTa: string;
   descriptionEn: string;
+  imageUrl?: string | null;
 }
 
 interface FoodItemRow extends BilingualItemRow {
@@ -40,7 +43,7 @@ interface FoodItemRow extends BilingualItemRow {
 
 interface FarmOfferingsResponse extends FarmerFarmHeaderData {
   status: FarmStatus;
-  activities: Array<{ nameEn: string; nameTa: string | null; descriptionEn: string | null }>;
+  activities: Array<{ nameEn: string; nameTa: string | null; descriptionEn: string | null; imageUrl?: string | null }>;
   facilities: Array<{ nameEn: string; nameTa: string | null; descriptionEn: string | null }>;
   foodItems: Array<{
     nameEn: string;
@@ -90,6 +93,7 @@ function FarmOfferingsInner({
             nameEn: a.nameEn,
             nameTa: a.nameTa ?? '',
             descriptionEn: a.descriptionEn ?? '',
+            imageUrl: a.imageUrl ?? null,
           }))
         );
         setFacilities(
@@ -131,6 +135,7 @@ function FarmOfferingsInner({
         nameEn: item.nameEn.trim() || undefined,
         nameTa: item.nameTa.trim() || undefined,
         descriptionEn: item.descriptionEn.trim() || null,
+        ...(kind === 'activities' ? { imageUrl: item.imageUrl ?? null } : {}),
         ...('mealType' in item && typeof item.mealType === 'string'
           ? { mealType: item.mealType.trim() || null }
           : {}),
@@ -254,6 +259,9 @@ function FarmOfferingsInner({
                                 nameEn: preset.labelEn,
                                 nameTa: preset.labelTa ?? '',
                                 descriptionEn: '',
+                                ...(kind === 'activities' && preset.imageUrl
+                                  ? { imageUrl: preset.imageUrl }
+                                  : {}),
                               },
                             ])
                           }
@@ -273,48 +281,64 @@ function FarmOfferingsInner({
               )}
 
               {rows.map((row, idx) => (
-                <div key={idx} className="grid items-center gap-2 sm:grid-cols-4">
-                  <input
-                    type="text"
-                    placeholder={t.farmerPortal.farms.fields.itemNameEn}
-                    value={row.nameEn}
-                    disabled={readOnly}
-                    onChange={(e) =>
-                      setRows(rows.map((r, i) => (i === idx ? { ...r, nameEn: e.target.value } : r)))
-                    }
-                    className="rounded-lg border border-kumo-fill bg-kumo-base px-3 py-1.5 text-sm"
-                  />
-                  <input
-                    type="text"
-                    placeholder={t.farmerPortal.farms.fields.itemNameTa}
-                    value={row.nameTa}
-                    disabled={readOnly}
-                    onChange={(e) =>
-                      setRows(rows.map((r, i) => (i === idx ? { ...r, nameTa: e.target.value } : r)))
-                    }
-                    className="rounded-lg border border-kumo-fill bg-kumo-base px-3 py-1.5 text-sm"
-                  />
-                  <input
-                    type="text"
-                    placeholder={t.farmerPortal.farms.fields.itemDescEn}
-                    value={row.descriptionEn}
-                    disabled={readOnly}
-                    onChange={(e) =>
-                      setRows(
-                        rows.map((r, i) => (i === idx ? { ...r, descriptionEn: e.target.value } : r))
-                      )
-                    }
-                    className="rounded-lg border border-kumo-fill bg-kumo-base px-3 py-1.5 text-sm"
-                  />
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="destructive"
-                    disabled={readOnly}
-                    onClick={() => setRows(rows.filter((_, i) => i !== idx))}
-                  >
-                    {t.farmerPortal.farms.actions.removeItem}
-                  </Button>
+                <div key={idx} className="space-y-2 rounded-lg border border-kumo-fill/70 p-2.5">
+                  <div className="grid items-center gap-2 sm:grid-cols-4">
+                    <input
+                      type="text"
+                      placeholder={t.farmerPortal.farms.fields.itemNameEn}
+                      value={row.nameEn}
+                      disabled={readOnly}
+                      onChange={(e) =>
+                        setRows(rows.map((r, i) => (i === idx ? { ...r, nameEn: e.target.value } : r)))
+                      }
+                      className="rounded-lg border border-kumo-fill bg-kumo-base px-3 py-1.5 text-sm"
+                    />
+                    <input
+                      type="text"
+                      placeholder={t.farmerPortal.farms.fields.itemNameTa}
+                      value={row.nameTa}
+                      disabled={readOnly}
+                      onChange={(e) =>
+                        setRows(rows.map((r, i) => (i === idx ? { ...r, nameTa: e.target.value } : r)))
+                      }
+                      className="rounded-lg border border-kumo-fill bg-kumo-base px-3 py-1.5 text-sm"
+                    />
+                    <input
+                      type="text"
+                      placeholder={t.farmerPortal.farms.fields.itemDescEn}
+                      value={row.descriptionEn}
+                      disabled={readOnly}
+                      onChange={(e) =>
+                        setRows(
+                          rows.map((r, i) => (i === idx ? { ...r, descriptionEn: e.target.value } : r))
+                        )
+                      }
+                      className="rounded-lg border border-kumo-fill bg-kumo-base px-3 py-1.5 text-sm"
+                    />
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="destructive"
+                      disabled={readOnly}
+                      onClick={() => setRows(rows.filter((_, i) => i !== idx))}
+                    >
+                      {t.farmerPortal.farms.actions.removeItem}
+                    </Button>
+                  </div>
+                  {kind === 'activities' ? (
+                    <div className="pt-1">
+                      <ActivityImageUploader
+                        value={row.imageUrl}
+                        onChange={(nextUrl) =>
+                          setRows(rows.map((r, i) => (i === idx ? { ...r, imageUrl: nextUrl } : r)))
+                        }
+                        uploadPath={`/farmer/farms/${farmId}/activities/image`}
+                        accessToken={accessToken}
+                        disabled={readOnly}
+                        compact
+                      />
+                    </div>
+                  ) : null}
                 </div>
               ))}
 

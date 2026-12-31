@@ -7,6 +7,7 @@ import { FarmerFarmsService } from './farmer-farms.service';
 import { FarmerLifecycleService } from './farmer-lifecycle.service';
 import { FarmerMediaController } from './farmer-media.controller';
 import { FarmerMediaService } from './farmer-media.service';
+import { FarmerReviewsController } from './farmer-reviews.controller';
 import { FarmerController } from './farmer.controller';
 import { FarmerService } from './farmer.service';
 
@@ -16,6 +17,7 @@ import { FarmerService } from './farmer.service';
     FarmerController,
     FarmerFarmsController,
     FarmerMediaController,
+    FarmerReviewsController,
     FarmEventsController,
   ],
   providers: [

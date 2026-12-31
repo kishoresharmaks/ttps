@@ -5,11 +5,13 @@ import * as React from 'react';
 import {
   CUSTOMER_AUTH_EVENT,
   CustomerAuthMeResponse,
+  PublicCatalogueItem,
   PublicDistrictItem,
   clearWebCustomerTokens,
   fetchCustomerMe,
   readWebCustomerTokens,
 } from '../lib/public-api';
+import { CategoryPhotoStrip } from './CategoryPhotoStrip';
 import { CustomerMarketplaceHub } from './CustomerMarketplaceHub';
 import { LandingShowcase, ResolvedFeaturedFarm } from './LandingShowcase';
 import { HomeEventsShowcase } from './PublicEventsShowcase';
@@ -18,6 +20,7 @@ import { WebFooter } from './WebFooter';
 interface HomeExperienceSwitcherProps {
   locale: SupportedLocale;
   districts: PublicDistrictItem[];
+  categories?: PublicCatalogueItem[];
   featuredFarms: ResolvedFeaturedFarm[];
   totalVerifiedFarms: number;
   events?: FarmEventDto[];
@@ -28,6 +31,7 @@ interface HomeExperienceSwitcherProps {
 export function HomeExperienceSwitcher({
   locale,
   districts,
+  categories = [],
   featuredFarms,
   totalVerifiedFarms,
   events = [],
@@ -90,6 +94,21 @@ export function HomeExperienceSwitcher({
           featuredFarms={featuredFarms}
           totalVerifiedFarms={totalVerifiedFarms}
         />
+        {categories.length > 0 ? (
+          <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+            <CategoryPhotoStrip
+              locale={locale}
+              categories={categories}
+              basePath={`/${locale}/farms`}
+              heading={locale === 'ta' ? 'பண்ணை வகை வாரியாகத் தேடுங்கள்' : 'Explore by Farm Style'}
+              subtitle={
+                locale === 'ta'
+                  ? 'உங்கள் பயணத்திற்குப் பொருத்தமான பண்ணை வகையைத் தேர்ந்தெடுக்கவும்.'
+                  : 'Browse verified Tamil Nadu farms by experience and style.'
+              }
+            />
+          </div>
+        ) : null}
         <div className="bg-[#faf6ee]">
           <HomeEventsShowcase
             locale={locale}

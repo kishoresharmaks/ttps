@@ -27,6 +27,7 @@ import {
   readWebCustomerTokens,
 } from '../lib/public-api';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { WebNotificationBell } from './WebNotificationBell';
 import { buttonClasses } from './ui/button';
 
 export interface NavExperienceShortcut {
@@ -276,6 +277,8 @@ export function WebHeader({ locale, variant = 'solid', onOpenAbout }: WebHeaderP
 
           {customerUser ? (
             <div className="relative hidden items-center gap-2 md:flex">
+              <WebNotificationBell />
+
               <Link
                 href={`/${locale}/bookings`}
                 className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition ${

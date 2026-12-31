@@ -7,7 +7,6 @@ import {
   CalendarClock,
   CheckCircle2,
   Clock,
-  Lock,
   Minus,
   Plus,
   ShieldCheck,
@@ -30,6 +29,10 @@ import {
 } from '../lib/public-api';
 import { openRazorpayCheckoutAndVerify } from '../lib/razorpay-checkout';
 import { CustomerAuthForm } from './CustomerAuthForm';
+import {
+  DateRangeSlotCalendar,
+  formatBookingDateRange,
+} from './DateRangeSlotCalendar';
 import { QrPassCard } from './QrPassCard';
 import { Badge } from './ui/badge';
 
@@ -67,6 +70,9 @@ interface PendingHoldSummary {
   id: string;
   bookingCode: string;
   status: string;
+  slotDate?: string;
+  endSlotDate?: string | null;
+  daysCount?: number;
   expiresAt?: string | null;
   totalPayablePaise: number;
   subtotalPaise?: number;
@@ -98,8 +104,9 @@ export function PublicBookingPanel({
   const router = useRouter();
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [selectedExpId, setSelectedExpId] = useState(experiences[0]?.id ?? '');
-  const [selectedSlotId, setSelectedSlotId] = useState(
-    slots.find((s) => isSlotBookable(s))?.id ?? '',
+  const initialBookableSlotId = slots.find((s) => isSlotBookable(s))?.id ?? '';
+  const [selectedSlotIds, setSelectedSlotIds] = useState<string[]>(
+    initialBookableSlotId ? [initialBookableSlotId] : [],
   );
   const [guestCount, setGuestCount] = useState(1);
   const [guestNotes, setGuestNotes] = useState('');
@@ -157,17 +164,23 @@ export function PublicBookingPanel({
           const draft = JSON.parse(raw) as {
             selectedExpId?: string;
             selectedSlotId?: string;
+            selectedSlotIds?: string[];
             guestCount?: number;
             guestNotes?: string;
           };
           if (draft.selectedExpId && experiences.some((e) => e.id === draft.selectedExpId)) {
             setSelectedExpId(draft.selectedExpId);
           }
-          if (
+          if (Array.isArray(draft.selectedSlotIds) && draft.selectedSlotIds.length > 0) {
+            const validIds = draft.selectedSlotIds.filter((id) =>
+              slots.some((s) => s.id === id && isSlotBookable(s)),
+            );
+            if (validIds.length > 0) setSelectedSlotIds(validIds);
+          } else if (
             draft.selectedSlotId &&
             slots.some((s) => s.id === draft.selectedSlotId && isSlotBookable(s))
           ) {
-            setSelectedSlotId(draft.selectedSlotId);
+            setSelectedSlotIds([draft.selectedSlotId]);
           }
           if (
             typeof draft.guestCount === 'number' &&
@@ -194,12 +207,12 @@ export function PublicBookingPanel({
     try {
       window.sessionStorage.setItem(
         draftStorageKey,
-        JSON.stringify({ selectedExpId, selectedSlotId, guestCount, guestNotes }),
+        JSON.stringify({ selectedExpId, selectedSlotIds, guestCount, guestNotes }),
       );
     } catch {
       // Ignore storage quota / privacy errors
     }
-  }, [draftStorageKey, selectedExpId, selectedSlotId, guestCount, guestNotes]);
+  }, [draftStorageKey, selectedExpId, selectedSlotIds, guestCount, guestNotes]);
 
   const activeHoldExpiry =
     bookingResult?.booking.status === 'PENDING_PAYMENT'
@@ -234,19 +247,34 @@ export function PublicBookingPanel({
   const slotsForExperience = slots.filter(
     (s) => s.experienceId === selectedExpId && (s.status === 'OPEN' || s.status === 'FULL'),
   );
-  const selectedSlot = slotsForExperience.find((s) => s.id === selectedSlotId) ?? null;
+  const selectedSlotIdSet = new Set(selectedSlotIds);
+  const selectedSlots = slotsForExperience
+    .filter((s) => selectedSlotIdSet.has(s.id) && isSlotBookable(s))
+    .sort((a, b) => a.slotDate.localeCompare(b.slotDate));
+  const selectedSlot = selectedSlots[0] ?? null;
+  const endSelectedSlot =
+    selectedSlots.length > 0 ? selectedSlots[selectedSlots.length - 1]! : null;
+  const daysCount = Math.max(1, selectedSlots.length);
   const activeExperience = experiences.find((e) => e.id === selectedExpId) ?? experiences[0];
   const minGuests = activeExperience?.minGuests ?? 1;
+  const minRemainingSeats =
+    selectedSlots.length > 0
+      ? Math.min(...selectedSlots.map((s) => s.remainingSeats))
+      : 0;
+  const expMaxGuests =
+    activeExperience?.maxGuests && activeExperience.maxGuests > 0
+      ? activeExperience.maxGuests
+      : 25;
   const maxGuests =
-    selectedSlot && selectedSlot.remainingSeats > 0
-      ? Math.max(minGuests, selectedSlot.remainingSeats)
-      : (activeExperience?.maxGuests ?? 25);
+    minRemainingSeats > 0
+      ? Math.max(minGuests, Math.min(expMaxGuests, minRemainingSeats))
+      : expMaxGuests;
   const effectiveGuestCount = Math.min(Math.max(guestCount, minGuests), maxGuests);
 
-  const selectionSignature = `${farmId}:${selectedExpId}:${selectedSlotId}:${effectiveGuestCount}`;
+  const selectionSignature = `${farmId}:${selectedExpId}:${selectedSlots.map((s) => s.id).join(',')}:${effectiveGuestCount}`;
 
   const unitPrice = activeExperience?.pricePerPersonPaise ?? 0;
-  const subtotalPaise = unitPrice * effectiveGuestCount;
+  const subtotalPaise = unitPrice * effectiveGuestCount * daysCount;
   const platformFeePaise = commercialTerms?.platformFeePaise ?? 0;
   const totalPayablePaise = subtotalPaise + platformFeePaise;
   const fullRefundHours = commercialTerms?.fullRefundNoticeHours ?? 24;
@@ -268,9 +296,8 @@ export function PublicBookingPanel({
     if (
       !accessToken ||
       !selectedExpId ||
-      !selectedSlotId ||
+      selectedSlots.length === 0 ||
       !selectedSlot ||
-      !isSlotBookable(selectedSlot) ||
       !activeProvider
     ) {
       return;
@@ -290,7 +317,8 @@ export function PublicBookingPanel({
         body: {
           farmId,
           experienceId: selectedExpId,
-          slotId: selectedSlotId,
+          slotId: selectedSlot.id,
+          slotIds: selectedSlots.map((s) => s.id),
           guestCount: effectiveGuestCount,
           idempotencyKey,
           provider: activeProvider,
@@ -552,6 +580,17 @@ export function PublicBookingPanel({
             </>
           )}
 
+          {bookingResult.booking.slotDate ? (
+            <p className="text-[11px] font-semibold text-[#244B35]">
+              Visit dates:{' '}
+              {formatBookingDateRange(
+                bookingResult.booking.slotDate,
+                bookingResult.booking.endSlotDate,
+                bookingResult.booking.daysCount,
+              )}
+            </p>
+          ) : null}
+
           {bookingResult.qrPass && (
             <QrPassCard
               locale={locale}
@@ -561,6 +600,15 @@ export function PublicBookingPanel({
               statusLabel={bookingResult.booking.status === 'ARRIVAL_RESERVED' ? 'Reservation Pass' : 'Active Pass'}
               bookingCode={bookingResult.booking.bookingCode}
               farmName={farmName}
+              slotLabel={
+                bookingResult.booking.slotDate
+                  ? formatBookingDateRange(
+                      bookingResult.booking.slotDate,
+                      bookingResult.booking.endSlotDate,
+                      bookingResult.booking.daysCount,
+                    )
+                  : undefined
+              }
               totalPayablePaise={bookingResult.booking.totalPayablePaise}
               paymentLabel={bookingResult.booking.status === 'ARRIVAL_RESERVED' ? 'Due at farm' : 'Paid'}
             />
@@ -586,7 +634,7 @@ export function PublicBookingPanel({
               const firstOpen = slots.find(
                 (s) => s.experienceId === nextExp && isSlotBookable(s),
               );
-              setSelectedSlotId(firstOpen?.id ?? '');
+              setSelectedSlotIds(firstOpen ? [firstOpen.id] : []);
               setErrorMsg(null);
             }}
             className="mt-0.5 w-full bg-transparent text-xs font-medium text-[#222222] focus:outline-none"
@@ -610,71 +658,15 @@ export function PublicBookingPanel({
           {slotsForExperience.length === 0 ? (
             <p className="text-xs text-[#717171]">No upcoming visit dates available.</p>
           ) : (
-            <div className="space-y-1.5">
-              {slotsForExperience.map((slot) => {
-                const bookable = isSlotBookable(slot);
-                const selected = bookable && slot.id === selectedSlotId;
-                const lockedByDate = Boolean(slot.bookedOnDate);
-                const completedByDate = Boolean(slot.completedOnDate);
-
-                const disabledReason = completedByDate
-                  ? 'visit completed'
-                  : lockedByDate
-                    ? 'already booked for another group on this date'
-                    : slot.status === 'FULL' || slot.remainingSeats <= 0
-                      ? 'slot is full'
-                      : null;
-
-                return (
-                  <button
-                    key={slot.id}
-                    type="button"
-                    disabled={!bookable}
-                    aria-label={
-                      disabledReason
-                        ? `${slot.slotDate.slice(0, 10)} ${slot.startTime} to ${slot.endTime}, unavailable: ${disabledReason}`
-                        : `${slot.slotDate.slice(0, 10)} ${slot.startTime} to ${slot.endTime}, available, ${slot.remainingSeats} max guests`
-                    }
-                    title={disabledReason ? `Unavailable: ${disabledReason}` : undefined}
-                    onClick={() => {
-                      if (!bookable) return;
-                      setSelectedSlotId(slot.id);
-                      setErrorMsg(null);
-                    }}
-                    className={`flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg border px-2.5 text-left text-xs transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] ${
-                      !bookable
-                        ? 'cursor-not-allowed border-[#e5e5e5] bg-[#f7f7f7] text-[#666666] active:scale-100'
-                        : selected
-                          ? 'border-[#244B35] bg-[#eef3e8] font-semibold text-[#244B35] active:scale-[0.98]'
-                          : 'border-[#ece3d0] bg-white text-[#222222] hover:bg-[#faf5ea] active:scale-[0.98]'
-                    }`}
-                  >
-                    <span className="tabular-nums">
-                      {slot.slotDate.slice(0, 10)} · {slot.startTime}–{slot.endTime}
-                    </span>
-                    {completedByDate ? (
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#eeeeee] px-2 py-0.5 text-[10px] font-semibold text-[#555555]">
-                        <CheckCircle2 className="h-2.5 w-2.5" />
-                        <span>Visit completed</span>
-                      </span>
-                    ) : lockedByDate ? (
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#f5e7d6] px-2 py-0.5 text-[10px] font-semibold text-[#7c3f00]">
-                        <Lock className="h-2.5 w-2.5" />
-                        <span>{hub.bookedOnDateLabel}</span>
-                      </span>
-                    ) : slot.status === 'FULL' || slot.remainingSeats <= 0 ? (
-                      <span className="rounded-full bg-[#eeeeee] px-2 py-0.5 text-[10px] font-semibold text-[#666666]">
-                        Full
-                      </span>
-                    ) : (
-                      <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[#244B35] tabular-nums shadow-2xs">
-                        Available ({slot.remainingSeats} max guests)
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+            <DateRangeSlotCalendar
+              slots={slotsForExperience}
+              selectedSlotIds={selectedSlotIds}
+              onChangeSlotIds={(nextIds) => {
+                setSelectedSlotIds(nextIds);
+                setErrorMsg(null);
+              }}
+              isSlotBookable={isSlotBookable}
+            />
           )}
         </div>
 
@@ -692,16 +684,18 @@ export function PublicBookingPanel({
             <button
               type="button"
               aria-label="Decrease guests"
+              disabled={effectiveGuestCount <= minGuests}
               onClick={() => setGuestCount(Math.max(minGuests, effectiveGuestCount - 1))}
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-[#d4cdc0] bg-white text-[#222222] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-[#faf5ea] active:scale-[0.95]"
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-[#d4cdc0] bg-white text-[#222222] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-[#faf5ea] active:scale-[0.95] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Minus className="h-3.5 w-3.5" />
             </button>
             <button
               type="button"
               aria-label="Increase guests"
+              disabled={effectiveGuestCount >= maxGuests}
               onClick={() => setGuestCount(Math.min(maxGuests, effectiveGuestCount + 1))}
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-[#d4cdc0] bg-white text-[#222222] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-[#faf5ea] active:scale-[0.95]"
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-[#d4cdc0] bg-white text-[#222222] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-[#faf5ea] active:scale-[0.95] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Plus className="h-3.5 w-3.5" />
             </button>
@@ -714,6 +708,7 @@ export function PublicBookingPanel({
         <div className="flex justify-between text-[#555555] tabular-nums">
           <span>
             {formatInr(unitPrice)} × {effectiveGuestCount} guest{effectiveGuestCount === 1 ? '' : 's'}
+            {daysCount > 1 ? ` × ${daysCount} days` : ''}
           </span>
           <span>{formatInr(subtotalPaise)}</span>
         </div>
@@ -756,7 +751,10 @@ export function PublicBookingPanel({
                     Sign in or create a free account to reserve
                   </p>
                   <p className="text-[11px] text-[#555555] tabular-nums">
-                    Your selection ({selectedSlot ? `${selectedSlot.slotDate.slice(0, 10)}, ` : ''}
+                    Your selection (
+                    {selectedSlot
+                      ? `${formatBookingDateRange(selectedSlot.slotDate, endSelectedSlot?.slotDate, daysCount)}, `
+                      : ''}
                     {effectiveGuestCount} guest{effectiveGuestCount === 1 ? '' : 's'},{' '}
                     {formatInr(totalPayablePaise)}) is saved automatically.
                   </p>

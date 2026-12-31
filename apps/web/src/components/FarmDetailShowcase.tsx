@@ -29,6 +29,7 @@ import {
   PublicFarmAvailability,
   PublicFarmDetail,
   PublicFarmReviewsResponse,
+  resolvePublicMediaUrl,
   trackPublicAnalyticsEvent,
 } from '../lib/public-api';
 import {
@@ -444,7 +445,18 @@ export function FarmDetailShowcase({
                     {hostInitial}
                   </span>
                   <div className="space-y-0.5">
-                    <p className="text-sm font-semibold text-[#518a36]">Hosted by {hostName}</p>
+                    <p className="text-sm font-semibold text-[#518a36]">
+                      {farm.farmerId ? (
+                        <Link
+                          href={`/${locale}/farmers/${farm.farmerId}`}
+                          className="hover:underline underline-offset-4"
+                        >
+                          Hosted by {hostName} →
+                        </Link>
+                      ) : (
+                        <>Hosted by {hostName}</>
+                      )}
+                    </p>
                     <p className="text-xs text-[#717171] tabular-nums">
                       {districtName}
                       {farm.partnerType === 'INDEPENDENT' && farm.partnerBrandName
@@ -534,6 +546,45 @@ export function FarmDetailShowcase({
                   <h3 className="text-base font-bold text-[#222222]">
                     What&apos;s included &amp; village highlights
                   </h3>
+                  {farm.activities.some((a) => a.imageUrl) ? (
+                    <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+                      {farm.activities.map((act) => {
+                        const title = pickBilingualText(
+                          { en: act.nameEn, ta: act.nameTa },
+                          locale,
+                        );
+                        const desc = pickBilingualText(
+                          { en: act.descriptionEn, ta: act.descriptionTa },
+                          locale,
+                        );
+                        const imgUrl = act.imageUrl
+                          ? resolvePublicMediaUrl(act.imageUrl)
+                          : null;
+                        return (
+                          <div key={act.id} className="group flex flex-col gap-2">
+                            {imgUrl ? (
+                              <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl border border-[#ece3d0] bg-[#faf5ea]">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={imgUrl}
+                                  alt={title}
+                                  className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                                />
+                              </div>
+                            ) : null}
+                            <div>
+                              <div className="text-sm font-semibold text-[#222222]">{title}</div>
+                              {desc ? (
+                                <p className="mt-0.5 text-xs leading-relaxed text-[#555555]">
+                                  {desc}
+                                </p>
+                              ) : null}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : null}
                   {includedHighlights.length > 0 ? (
                     <ol className="space-y-2.5">
                       {includedHighlights.map((item, idx) => (

@@ -113,7 +113,9 @@ describe('Notifications adapters and production env validation', () => {
   it('rejects unsafe production env configurations cleanly', () => {
     const validProdEnv: NodeJS.ProcessEnv = {
       NODE_ENV: 'production',
+      DATABASE_URL: 'postgresql://prod:secret@db.example.com/ttps_prod',
       JWT_ACCESS_SECRET: 'prod_jwt_secret_minimum_32_characters_long',
+      MFA_ENCRYPTION_KEY: 'prod_mfa_encryption_key_minimum_32_chars',
       QR_PASS_SIGNING_SECRET: 'prod_qr_secret_minimum_32_characters_long',
       RAZORPAY_KEY_ID: 'rzp_live_key_id',
       RAZORPAY_KEY_SECRET: 'rzp_live_secret_value',
@@ -123,9 +125,16 @@ describe('Notifications adapters and production env validation', () => {
       EMAIL_SENDER_EMAIL: 'no-reply@thathathotam.com',
       SMS_PROVIDER: 'disabled',
       PAYMENTS_SANDBOX_ENABLED: 'false',
+      APP_WEB_BASE_URL: 'https://thathathotam.com',
+      APP_PORTAL_BASE_URL: 'https://identity.thathathotam.com',
+      CORS_ORIGINS: 'https://thathathotam.com,https://identity.thathathotam.com',
     };
 
     expect(loadApiEnv(validProdEnv).resolvedEmailProvider).toBe('brevo');
+    expect(() => loadApiEnv({ ...validProdEnv, DATABASE_URL: undefined })).toThrow(/Production requires DATABASE_URL/);
+    expect(() => loadApiEnv({ ...validProdEnv, MFA_ENCRYPTION_KEY: undefined })).toThrow(/dedicated MFA_ENCRYPTION_KEY/);
+    expect(() => loadApiEnv({ ...validProdEnv, APP_WEB_BASE_URL: 'http://localhost:3000' })).toThrow(/public HTTPS URLs/);
+    expect(() => loadApiEnv({ ...validProdEnv, CORS_ORIGINS: 'http://localhost:3000' })).toThrow(/exact public HTTPS origins/);
     expect(() =>
       loadApiEnv({ ...validProdEnv, PAYMENTS_SANDBOX_ENABLED: 'true' })
     ).toThrow(/PAYMENTS_SANDBOX_ENABLED=true is forbidden/);

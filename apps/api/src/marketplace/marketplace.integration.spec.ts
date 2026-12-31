@@ -1174,15 +1174,19 @@ describeDb('Phase 2 Marketplace, Bookings, QR Passes, Reviews & Finance Integrat
       .set('Authorization', `Bearer ${farmerToken}`)
       .expect(200);
     expect(hostRequests.body.some((row: { id: string }) => row.id === groupRequest.body.id)).toBe(true);
+    const [grpSlot1, grpSlot2] = await Promise.all([
+      request(server).post(`/owner/farms/${farmId}/slots`).set('Authorization', `Bearer ${farmerToken}`).send({ experienceId, slotDate: '2027-09-20', startTime: '09:00', endTime: '17:00', totalCapacity: 30 }).expect(201),
+      request(server).post(`/owner/farms/${farmId}/slots`).set('Authorization', `Bearer ${farmerToken}`).send({ experienceId, slotDate: '2027-09-21', startTime: '09:00', endTime: '17:00', totalCapacity: 30 }).expect(201),
+    ]);
     await request(server)
       .post(`/owner/farms/group-program-requests/${groupRequest.body.id}/respond`)
       .set('Authorization', `Bearer ${farmerToken}`)
-      .send({ decision: 'QUOTE', quotedTotalPaise: 48_000, hostNotes: 'Includes lunch for 24 students' })
+      .send({ decision: 'QUOTE', quotedTotalPaise: 48_000, slotIds: [grpSlot1.body.id, grpSlot2.body.id], hostNotes: 'Includes lunch for 24 students' })
       .expect(201);
     await request(server)
       .post(`/customer/group-program-requests/${groupRequest.body.id}/accept`)
       .set('Authorization', `Bearer ${cust2Token}`)
-      .expect(409);
+      .expect(403);
     const acceptedGroup = await request(server)
       .post(`/customer/group-program-requests/${groupRequest.body.id}/accept`)
       .set('Authorization', `Bearer ${cust1Token}`)

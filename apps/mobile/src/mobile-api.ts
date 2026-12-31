@@ -26,6 +26,7 @@ export interface MobileCatalogueItem {
   code: string;
   labelEn: string;
   labelTa: string;
+  imageUrl?: string | null;
   sortOrder: number;
 }
 
@@ -42,6 +43,8 @@ export interface MobileFarmCardItem {
   slug: string;
   name: string;
   nameTa: string | null;
+  averageRating?: number | null;
+  reviewCount?: number;
   city: string | null;
   villageArea: string | null;
   taluk?: string | null;
@@ -55,6 +58,11 @@ export interface MobileFarmCardItem {
   groupVisitSuitable: boolean | null;
   district: { id: string; code: string; nameEn: string; nameTa: string };
   media: Array<{ id: string; url: string; isCover: boolean }>;
+  isSponsored?: boolean;
+  sponsoredLabel?: 'Promoted' | null;
+  campaignId?: string | null;
+  placementType?: 'SPONSORED' | 'ORGANIC';
+  searchPosition?: number;
 }
 
 export interface MobileFarmDetail extends MobileFarmCardItem {
@@ -62,6 +70,7 @@ export interface MobileFarmDetail extends MobileFarmCardItem {
   storyTa: string | null;
   description: string | null;
   descriptionTa: string | null;
+  farmerId?: string | null;
   farmerDisplayName?: string | null;
   partnerProfile?: {
     businessBrandName: string | null;
@@ -94,6 +103,7 @@ export interface MobileFarmDetail extends MobileFarmCardItem {
     nameTa: string | null;
     descriptionEn?: string | null;
     descriptionTa?: string | null;
+    imageUrl?: string | null;
   }>;
   facilities: Array<{
     id: string;
@@ -146,6 +156,7 @@ export interface PublicFarmsFilterParams {
   hasDining?: boolean;
   hasFarmStay?: boolean;
   groupVisitSuitable?: boolean;
+  sort?: 'newest' | 'top_rated';
   cursor?: string | null;
   limit?: number;
 }
@@ -159,6 +170,7 @@ export function buildPublicFarmsQueryString(filters: PublicFarmsFilterParams): s
   if (filters.hasDining) params.set('hasDining', 'true');
   if (filters.hasFarmStay) params.set('hasFarmStay', 'true');
   if (filters.groupVisitSuitable) params.set('groupVisitSuitable', 'true');
+  if (filters.sort) params.set('sort', filters.sort);
   if (filters.cursor) params.set('cursor', filters.cursor);
   if (filters.limit) params.set('limit', String(filters.limit));
   return params.toString();
@@ -248,6 +260,37 @@ export function trackMobileEvent(payload: {
   }).catch(() => {});
 }
 
+export function recordMobileSearchImpressions(payload: {
+  searchSessionId: string;
+  districtId?: string;
+  items: Array<{
+    farmId: string;
+    campaignId?: string | null;
+    placementType: 'SPONSORED' | 'ORGANIC';
+    position: number;
+  }>;
+}): void {
+  if (payload.items.length === 0) return;
+  fetch(`${getMobileApiBaseUrl()}/public/promotions/impression`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }).catch(() => {});
+}
+
+export function recordMobileFarmClick(payload: {
+  farmId: string;
+  campaignId?: string | null;
+  searchSessionId?: string;
+  clickSource: 'SPONSORED_SEARCH' | 'ORGANIC_SEARCH' | 'FEATURED' | 'HOME';
+}): void {
+  fetch(`${getMobileApiBaseUrl()}/public/promotions/click`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }).catch(() => {});
+}
+
 export interface MobileExperienceItem {
   id: string;
   titleEn: string;
@@ -293,7 +336,15 @@ export interface MobilePaymentOptions {
 export interface MobileReviewsResponse {
   total: number;
   averageRating: number | null;
-  reviews: Array<{ id: string; rating: number; comment: string | null; reviewerName: string }>;
+  ratingBreakdown?: Record<number, number>;
+  reviews: Array<{
+    id: string;
+    rating: number;
+    comment: string | null;
+    hostReply?: string | null;
+    hostRepliedAt?: string | null;
+    reviewerName: string;
+  }>;
 }
 
 export async function fetchMobileFarmAvailability(slug: string): Promise<{
@@ -310,6 +361,110 @@ export async function fetchMobileFarmAvailability(slug: string): Promise<{
     paymentOptions?: MobilePaymentOptions;
     commercialTerms?: MobileCommercialTerms;
   };
+}
+
+export function hasMobileTokenStorage() {
+  return readMobileTokens();
+}
+
+let cachedMobileCoords: { latitude: number; longitude: number } | null = null;
+
+async function getMobileVisitorCoords(): Promise<{ latitude: number; longitude: number } | null> {
+  if (cachedMobileCoords) return cachedMobileCoords;
+  try {
+    const Location = await import('expo-location');
+    const perm = await Location.requestForegroundPermissionsAsync();
+    if (perm.status !== 'granted') return null;
+    const pos = await Location.getCurrentPositionAsync({
+      accuracy: Location.Accuracy.Balanced,
+    });
+    cachedMobileCoords = {
+      latitude: Number(pos.coords.latitude.toFixed(4)),
+      longitude: Number(pos.coords.longitude.toFixed(4)),
+    };
+    return cachedMobileCoords;
+  } catch {
+    return null;
+  }
+}
+
+export async function submitMobileFarmLead(payload: {
+  farmId: string;
+  action: 'profile_viewed' | 'call_clicked' | 'whatsapp_clicked';
+  guestName?: string;
+  guestPhone?: string;
+  guestLocation?: string;
+}): Promise<void> {
+  const stored = await readMobileTokens().catch(() => null);
+  if (!stored?.accessToken && payload.action === 'profile_viewed') {
+    return;
+  }
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  let coords: { latitude: number; longitude: number } | null = null;
+  if (stored?.accessToken) {
+    headers['Authorization'] = `Bearer ${stored.accessToken}`;
+    if (!payload.guestLocation) {
+      coords = await getMobileVisitorCoords();
+    }
+  }
+  await fetch(`${getMobileApiBaseUrl()}/public/farms/lead`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      ...payload,
+      ...(coords ? { latitude: coords.latitude, longitude: coords.longitude } : {}),
+      platform: 'mobile',
+    }),
+  }).catch(() => {});
+}
+
+export interface MobileFarmerProfile {
+  id: string;
+  displayName: string;
+  bio: string | null;
+  memberSince: string;
+  totalFarms: number;
+  districts: Array<{ id: string; nameEn: string; nameTa: string }>;
+  ratingSummary: {
+    averageRating: number | null;
+    totalReviews: number;
+    breakdown: Record<number, number>;
+  };
+  farms: Array<{
+    id: string;
+    slug: string;
+    name: string;
+    nameTa: string | null;
+    city: string | null;
+    villageArea: string | null;
+    hasDining: boolean | null;
+    hasFarmStay: boolean | null;
+    approvedCapacity: number | null;
+    district: { id: string; code: string; nameEn: string; nameTa: string };
+    coverUrl: string | null;
+    averageRating: number | null;
+    reviewCount: number;
+  }>;
+  recentReviews: Array<{
+    id: string;
+    rating: number;
+    comment: string | null;
+    hostReply: string | null;
+    hostRepliedAt: string | null;
+    reviewerName: string;
+    createdAt: string;
+    farmSlug: string;
+    farmName: string;
+    farmNameTa: string | null;
+  }>;
+}
+
+export async function fetchMobileFarmerProfile(farmerId: string): Promise<MobileFarmerProfile> {
+  const res = await fetch(
+    `${getMobileApiBaseUrl()}/public/farmers/${encodeURIComponent(farmerId)}`,
+  );
+  if (!res.ok) throw new Error('Farmer profile not found');
+  return (await res.json()) as MobileFarmerProfile;
 }
 
 export async function fetchMobileFarmReviews(slug: string): Promise<MobileReviewsResponse> {
@@ -344,6 +499,8 @@ export interface MobileBookingItem {
   bookingCode: string;
   status: string;
   slotDate?: string;
+  endSlotDate?: string | null;
+  daysCount?: number;
   expiresAt?: string | null;
   guestCount: number;
   subtotalPaise?: number;
@@ -374,6 +531,7 @@ export interface MobileCreateBookingRequest {
   farmId: string;
   experienceId: string;
   slotId: string;
+  slotIds?: string[];
   guestCount: number;
   idempotencyKey: string;
   provider?: 'RAZORPAY' | 'SANDBOX' | 'OFFLINE';
@@ -387,6 +545,8 @@ export interface MobileCreateBookingResponse {
     bookingCode: string;
     status: string;
     slotDate: string;
+    endSlotDate?: string | null;
+    daysCount?: number;
     expiresAt: string | null;
     guestCount: number;
     subtotalPaise: number;

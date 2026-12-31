@@ -39,7 +39,7 @@ function AdminBrandingInner({
   useEffect(() => {
     if (!accessToken || !actor?.mfaVerified) return;
     let active = true;
-    setLoading(true);
+    queueMicrotask(() => { if (active) setLoading(true); });
     portalApiRequest<SiteBrandingConfigDto>('/admin/site-branding', { accessToken })
       .then((res) => {
         if (active && res) setForm(res);

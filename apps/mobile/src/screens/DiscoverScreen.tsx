@@ -41,25 +41,22 @@ import {
   getCoverMediaUrl,
 } from '../components/home';
 import {
-  HOME_CATEGORY_PILLS,
-  type HomeCategoryPill,
-} from '../components/home/home-curated-data';
-import {
   AppIcon,
   EmptyState,
   ErrorState,
   LoadingView,
 } from '../components/ui';
 import {
+  MobileCatalogueItem,
   MobileDistrictItem,
   MobileFarmCardItem,
   buildPhoneCallUrl,
   buildWhatsAppUrl,
+  fetchMobileCatalogues,
   fetchMobileDistricts,
   fetchMobileFarmsPage,
   fetchMobilePublicEvents,
   resolveMobileMediaUrl,
-  trackMobileEvent,
 } from '../mobile-api';
 import type { ExploreInitialParams } from './ExploreScreen';
 
@@ -253,14 +250,20 @@ export function DiscoverScreen({
   const [allFarms, setAllFarms] = useState<MobileFarmCardItem[]>([]);
   const [farms, setFarms] = useState<MobileFarmCardItem[]>([]);
   const [events, setEvents] = useState<FarmEventDto[]>([]);
+  const [activityTags, setActivityTags] = useState<MobileCatalogueItem[]>([]);
+  const [farmCategories, setFarmCategories] = useState<MobileCatalogueItem[]>([]);
   const [selectedEvent, setSelectedEvent] = useState<FarmEventDto | null>(null);
   const [selectedDistrictId, setSelectedDistrictId] = useState<string | null>(null);
+  const [selectedCategoryCode, setSelectedCategoryCode] = useState<string | null>(null);
+  const [filterFarmStay, setFilterFarmStay] = useState(false);
+  const [filterDining, setFilterDining] = useState(false);
+  const [filterGroupVisit, setFilterGroupVisit] = useState(false);
+  const [sortTopRated, setSortTopRated] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchText, setSearchText] = useState('');
   const [districtSheetOpen, setDistrictSheetOpen] = useState(false);
   const [eventsDirOpen, setEventsDirOpen] = useState(false);
   const [eventsDirFilter, setEventsDirFilter] = useState<EventsDirectoryFilter>('ALL');
-  const [activePill, setActivePill] = useState<HomeCategoryPill['id']>('all');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -287,36 +290,82 @@ export function DiscoverScreen({
     () => events.filter((e) => e.category !== 'WORKSHOP'),
     [events],
   );
-  const workshopEvents = useMemo(
-    () => events.filter((e) => e.category === 'WORKSHOP'),
-    [events],
+  // Top Rated Farms: auto-filtered by selectedDistrictId, ranked by avg rating then reviewCount.
+  // If fewer than 3 rated farms exist in the selected district, supplement up to 3 with verified farms.
+  const topRatedFarms = useMemo(() => {
+    const sorted = [...farms].sort((a, b) => {
+      const ra = a.averageRating ?? -1;
+      const rb = b.averageRating ?? -1;
+      if (rb !== ra) return rb - ra;
+      return (b.reviewCount ?? 0) - (a.reviewCount ?? 0);
+    });
+    const rated = sorted.filter((f) => (f.reviewCount ?? 0) > 0 && f.averageRating !== null);
+    if (rated.length >= 3) return rated.slice(0, 8);
+    const seen = new Set(rated.map((f) => f.id));
+    const supplement = sorted.filter((f) => !seen.has(f.id)).slice(0, 3 - rated.length);
+    return [...rated, ...supplement];
+  }, [farms]);
+
+  const hasAnyFilter = Boolean(
+    selectedDistrictId ||
+      selectedCategoryCode ||
+      filterFarmStay ||
+      filterDining ||
+      filterGroupVisit ||
+      sortTopRated,
   );
-  const staysAndGroups = useMemo(
-    () => farms.filter((f) => f.hasFarmStay || f.groupVisitSuitable),
-    [farms],
-  );
+
+  const clearAllFilters = () => {
+    LayoutAnimation.configureNext(PILL_SPRING_LAYOUT);
+    setSelectedDistrictId(null);
+    setSelectedCategoryCode(null);
+    setFilterFarmStay(false);
+    setFilterDining(false);
+    setFilterGroupVisit(false);
+    setSortTopRated(false);
+  };
 
   const loadData = useCallback(
     async (isRefresh = false) => {
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
       setErrorMsg(null);
+      const hasApiFilter = Boolean(
+        selectedDistrictId ||
+          selectedCategoryCode ||
+          filterFarmStay ||
+          filterDining ||
+          filterGroupVisit ||
+          sortTopRated,
+      );
       try {
-        const [districtList, unfilteredFarms, filteredFarms, eventList] = await Promise.all([
-          fetchMobileDistricts(),
-          fetchMobileFarmsPage({ limit: 50 }),
-          selectedDistrictId
-            ? fetchMobileFarmsPage({ limit: 25, districtId: selectedDistrictId })
-            : Promise.resolve(null),
-          fetchMobilePublicEvents({
-            limit: 40,
-            ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
-          }),
-        ]);
+        const [districtList, unfilteredFarms, filteredFarms, eventList, catalogueList] =
+          await Promise.all([
+            fetchMobileDistricts(),
+            fetchMobileFarmsPage({ limit: 50 }),
+            hasApiFilter
+              ? fetchMobileFarmsPage({
+                  limit: 50,
+                  ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
+                  ...(selectedCategoryCode ? { categoryCode: selectedCategoryCode } : {}),
+                  ...(filterFarmStay ? { hasFarmStay: true } : {}),
+                  ...(filterDining ? { hasDining: true } : {}),
+                  ...(filterGroupVisit ? { groupVisitSuitable: true } : {}),
+                  ...(sortTopRated ? { sort: 'top_rated' } : {}),
+                })
+              : Promise.resolve(null),
+            fetchMobilePublicEvents({
+              limit: 40,
+              ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
+            }),
+            fetchMobileCatalogues().catch(() => [] as MobileCatalogueItem[]),
+          ]);
         setDistricts(districtList);
         setAllFarms(unfilteredFarms.items);
         setFarms(filteredFarms ? filteredFarms.items : unfilteredFarms.items);
         setEvents(eventList);
+        setActivityTags(catalogueList.filter((c) => c.category === 'ACTIVITY_TAG'));
+        setFarmCategories(catalogueList.filter((c) => c.category === 'FARM_CATEGORY'));
       } catch (err) {
         setErrorMsg(err instanceof Error ? err.message : 'Unable to load verified farms.');
       } finally {
@@ -324,26 +373,19 @@ export function DiscoverScreen({
         setRefreshing(false);
       }
     },
-    [selectedDistrictId],
+    [
+      filterDining,
+      filterFarmStay,
+      filterGroupVisit,
+      selectedCategoryCode,
+      selectedDistrictId,
+      sortTopRated,
+    ],
   );
 
   useEffect(() => {
     void loadData(false);
   }, [loadData]);
-
-  const displayedFarms = useMemo(
-    () => (activePill === 'farm-stay' ? farms.filter((f) => Boolean(f.hasFarmStay)) : farms),
-    [activePill, farms],
-  );
-  const showVerifiedFarms = activePill === 'all' || activePill === 'farm-stay';
-  const showFarmEvents = activePill === 'all' || activePill === 'events';
-  const showWorkshops = activePill === 'all' || activePill === 'learn';
-  const showStaysAndGroups = activePill === 'all' || activePill === 'features';
-
-  const handlePillPress = (pill: HomeCategoryPill) => {
-    LayoutAnimation.configureNext(PILL_SPRING_LAYOUT);
-    setActivePill(pill.id);
-  };
 
   const openEventsDirectory = (filter: EventsDirectoryFilter) => {
     setEventsDirFilter(filter);
@@ -460,12 +502,34 @@ export function DiscoverScreen({
           )}
         </View>
 
-        {/* Airbnb-style elevated horizontal category chips */}
+        {/* Real-time dynamic filter chips (live API-backed) */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.chipsRow}
         >
+          <SpringPressable
+            onPress={clearAllFilters}
+            accessibilityRole="button"
+            accessibilityState={{ selected: !hasAnyFilter }}
+            style={[styles.chip, !hasAnyFilter ? styles.chipActive : styles.chipInactive]}
+          >
+            <AppIcon
+              name="grid"
+              size={14}
+              color={!hasAnyFilter ? '#FFFFFF' : FOREST_GREEN}
+              strokeWidth={2.2}
+            />
+            <Text
+              style={[
+                styles.chipLabel,
+                !hasAnyFilter ? styles.chipLabelActive : styles.chipLabelInactive,
+              ]}
+            >
+              {locale === 'ta' ? 'அனைத்தும்' : 'All'}
+            </Text>
+          </SpringPressable>
+
           {activeDistrictName ? (
             <SpringPressable
               onPress={() => {
@@ -484,20 +548,124 @@ export function DiscoverScreen({
             </SpringPressable>
           ) : null}
 
-          {HOME_CATEGORY_PILLS.map((pill) => {
-            const active = activePill === pill.id;
+          <SpringPressable
+            onPress={() => {
+              LayoutAnimation.configureNext(PILL_SPRING_LAYOUT);
+              setSortTopRated((v) => !v);
+            }}
+            accessibilityRole="button"
+            accessibilityState={{ selected: sortTopRated }}
+            style={[styles.chip, sortTopRated ? styles.chipActive : styles.chipInactive]}
+          >
+            <AppIcon
+              name="star"
+              size={14}
+              color={sortTopRated ? '#FFFFFF' : '#C27803'}
+              strokeWidth={2.2}
+            />
+            <Text
+              style={[
+                styles.chipLabel,
+                sortTopRated ? styles.chipLabelActive : styles.chipLabelInactive,
+              ]}
+            >
+              {locale === 'ta' ? 'சிறந்தவை' : 'Top Rated'}
+            </Text>
+          </SpringPressable>
+
+          <SpringPressable
+            onPress={() => {
+              LayoutAnimation.configureNext(PILL_SPRING_LAYOUT);
+              setFilterFarmStay((v) => !v);
+            }}
+            accessibilityRole="button"
+            accessibilityState={{ selected: filterFarmStay }}
+            style={[styles.chip, filterFarmStay ? styles.chipActive : styles.chipInactive]}
+          >
+            <AppIcon
+              name="home"
+              size={14}
+              color={filterFarmStay ? '#FFFFFF' : '#C2591E'}
+              strokeWidth={2.2}
+            />
+            <Text
+              style={[
+                styles.chipLabel,
+                filterFarmStay ? styles.chipLabelActive : styles.chipLabelInactive,
+              ]}
+            >
+              {locale === 'ta' ? 'தங்குமிடம்' : 'Farm Stay'}
+            </Text>
+          </SpringPressable>
+
+          <SpringPressable
+            onPress={() => {
+              LayoutAnimation.configureNext(PILL_SPRING_LAYOUT);
+              setFilterDining((v) => !v);
+            }}
+            accessibilityRole="button"
+            accessibilityState={{ selected: filterDining }}
+            style={[styles.chip, filterDining ? styles.chipActive : styles.chipInactive]}
+          >
+            <AppIcon
+              name="utensils"
+              size={14}
+              color={filterDining ? '#FFFFFF' : '#79543B'}
+              strokeWidth={2.2}
+            />
+            <Text
+              style={[
+                styles.chipLabel,
+                filterDining ? styles.chipLabelActive : styles.chipLabelInactive,
+              ]}
+            >
+              {locale === 'ta' ? 'உணவு' : 'Dining'}
+            </Text>
+          </SpringPressable>
+
+          <SpringPressable
+            onPress={() => {
+              LayoutAnimation.configureNext(PILL_SPRING_LAYOUT);
+              setFilterGroupVisit((v) => !v);
+            }}
+            accessibilityRole="button"
+            accessibilityState={{ selected: filterGroupVisit }}
+            style={[styles.chip, filterGroupVisit ? styles.chipActive : styles.chipInactive]}
+          >
+            <AppIcon
+              name="users"
+              size={14}
+              color={filterGroupVisit ? '#FFFFFF' : FOREST_GREEN}
+              strokeWidth={2.2}
+            />
+            <Text
+              style={[
+                styles.chipLabel,
+                filterGroupVisit ? styles.chipLabelActive : styles.chipLabelInactive,
+              ]}
+            >
+              {locale === 'ta' ? 'குழுப் பயணம்' : 'Group Visits'}
+            </Text>
+          </SpringPressable>
+
+          {farmCategories.map((cat) => {
+            const active = selectedCategoryCode === cat.code;
+            const catLabel = pickBilingualText({ en: cat.labelEn, ta: cat.labelTa }, locale);
             return (
               <SpringPressable
-                key={pill.id}
-                onPress={() => handlePillPress(pill)}
+                key={cat.id}
+                onPress={() => {
+                  LayoutAnimation.configureNext(PILL_SPRING_LAYOUT);
+                  setSelectedCategoryCode((prev) => (prev === cat.code ? null : cat.code));
+                }}
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
                 style={[styles.chip, active ? styles.chipActive : styles.chipInactive]}
               >
                 <AppIcon
-                  name={pill.icon}
-                  size={15}
-                  color={active ? '#FFFFFF' : pill.iconTint}
+                  name="leaf"
+                  size={14}
+                  color={active ? '#FFFFFF' : FOREST_GREEN}
                   strokeWidth={2.2}
                 />
                 <Text
@@ -506,7 +674,7 @@ export function DiscoverScreen({
                     active ? styles.chipLabelActive : styles.chipLabelInactive,
                   ]}
                 >
-                  {locale === 'ta' ? pill.labelTa : pill.labelEn}
+                  {catLabel}
                 </Text>
               </SpringPressable>
             );
@@ -528,7 +696,7 @@ export function DiscoverScreen({
           />
         }
       >
-        {/* Band 1: 3-up compact peeking row — Explore by District */}
+        {/* 3. Explore by District */}
         {districts.length > 0 ? (
           <View style={styles.sectionBlock}>
             <AirbnbSectionHeader
@@ -596,268 +764,244 @@ export function DiscoverScreen({
           </View>
         ) : null}
 
-        {/* Band 2: 2-up peeking Hero Carousel — Verified Farms */}
-        {showVerifiedFarms ? (
-        <View style={styles.sectionBlock}>
-          <AirbnbSectionHeader
-            title={
-              activePill === 'farm-stay'
-                ? activeDistrictName
-                  ? locale === 'ta'
-                    ? `${activeDistrictName} தங்குமிடப் பண்ணைகள்`
-                    : `Farm stays in ${activeDistrictName}`
-                  : locale === 'ta'
-                    ? 'பண்ணை தங்குமிடங்கள்'
-                    : 'Verified farm stays'
-                : activeDistrictName
-                  ? locale === 'ta'
-                    ? `${activeDistrictName} பண்ணைகள்`
-                    : `Verified farms in ${activeDistrictName}`
-                  : locale === 'ta'
-                    ? 'சரிபார்க்கப்பட்ட பண்ணைகள்'
-                    : 'Verified farms in Tamil Nadu'
-            }
-            subtitle={
-              locale === 'ta'
-                ? 'அங்கீகரிக்கப்பட்ட கிராமிய அனுபவங்கள்'
-                : 'Inspected working farms & authentic village hosts'
-            }
-            onSeeAll={() =>
-              onOpenExplore({
-                ...(activePill === 'farm-stay' ? { hasFarmStay: true } : {}),
-                ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
-              })
-            }
-            accessibilityLabel="See all verified farms"
-          />
-
-          {loading ? (
-            <View style={styles.statePad}>
-              <LoadingView message="Loading verified farms..." />
-            </View>
-          ) : errorMsg ? (
-            <View style={styles.statePad}>
-              <ErrorState message={errorMsg} onRetry={() => void loadData(false)} />
-            </View>
-          ) : displayedFarms.length === 0 ? (
-            <View style={styles.statePad}>
-              <EmptyState
-                title={activePill === 'farm-stay' ? 'No farm stays found here' : 'No verified farms found'}
-                description="Try another district or switch back to All."
-                actionLabel="Reset Filters"
-                onAction={() => {
-                  LayoutAnimation.configureNext(PILL_SPRING_LAYOUT);
-                  setActivePill('all');
-                  setSelectedDistrictId(null);
-                }}
-              />
-            </View>
-          ) : (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              decelerationRate="fast"
-              snapToInterval={232}
-              snapToAlignment="start"
-              contentContainerStyle={styles.horizontalList}
-            >
-              {displayedFarms.map((farm) => {
-                const farmName = pickBilingualText({ en: farm.name, ta: farm.nameTa }, locale);
-                const locationLabel =
-                  farm.city?.trim() ||
-                  pickBilingualText(
-                    { en: farm.district.nameEn, ta: farm.district.nameTa },
-                    locale,
-                  );
-                const coverUrl = getCoverMediaUrl(farm);
-                const features = [
-                  farm.hasFarmStay ? (locale === 'ta' ? 'தங்குமிடம்' : 'Farm Stay') : null,
-                  farm.hasDining ? (locale === 'ta' ? 'உணவு' : 'Dining') : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ');
-                const capText =
-                  farm.approvedCapacity && farm.approvedCapacity > 0
-                    ? locale === 'ta'
-                      ? `${farm.approvedCapacity} விருந்தினர் வரை`
-                      : `Up to ${farm.approvedCapacity} guests`
-                    : locale === 'ta'
-                      ? 'நேரடித் தொடர்பு'
-                      : 'Direct host contact';
-
-                return (
-                  <SpringPressable
-                    key={farm.id}
-                    onPress={() => {
-                      void trackMobileEvent({
-                        eventType: 'farm_profile_viewed',
-                        farmId: farm.id,
-                        districtId: farm.district.id,
-                        locale,
-                      });
-                      onOpenFarm(farm.slug);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${farmName}, ${locationLabel}`}
-                    style={styles.heroCard}
-                  >
-                    <View style={styles.heroImageWrap}>
-                      <FarmImage
-                        url={coverUrl}
-                        fallbackTitle={farmName}
-                        height={194}
-                        borderRadius={20}
-                        style={styles.fillCard}
-                      />
-                      <View style={styles.floatingWhitePill}>
-                        <AppIcon name="shield-check" size={11} color={FOREST_GREEN} strokeWidth={2.5} />
-                        <Text style={styles.floatingPillText}>TTPS Verified</Text>
-                      </View>
-                    </View>
-                    <View style={styles.cardMeta}>
-                      <Text style={styles.cardTitle} numberOfLines={1}>
-                        {farmName}
-                      </Text>
-                      <Text style={styles.cardSub} numberOfLines={1}>
-                        {locationLabel} · {capText}
-                      </Text>
-                      <Text style={styles.cardPrice} numberOfLines={1}>
-                        {features || (locale === 'ta' ? 'கிராமிய அனுபவம்' : 'Working farm visit')}
-                      </Text>
-                    </View>
-                  </SpringPressable>
-                );
-              })}
-            </ScrollView>
-          )}
-        </View>
-        ) : null}
-
-        {/* Band 3: Upcoming Farm Events */}
-        {showFarmEvents ? (
-        <View style={styles.sectionBlock}>
-          <AirbnbSectionHeader
-            title={locale === 'ta' ? 'வரவிருக்கும் பண்ணை நிகழ்வுகள்' : 'Upcoming farm events'}
-            subtitle={
-              locale === 'ta'
-                ? 'திருவிழாக்கள், விளையாட்டுகள் & விருந்துகள்'
-                : 'Festivals, rural games & seasonal feasts'
-            }
-            onSeeAll={() => openEventsDirectory('EVENTS')}
-            accessibilityLabel="See all farm events"
-          />
-          {farmEvents.length > 0 ? (
-            <EventCarouselRow
-              events={farmEvents}
-              locale={locale}
-              onPressEvent={setSelectedEvent}
-            />
-          ) : (
-            <Text style={styles.emptyInlineText}>
-              {locale === 'ta'
-                ? 'இந்த மாவட்டத்தில் நிகழ்வுகள் இல்லை.'
-                : 'No upcoming events in this district yet.'}
-            </Text>
-          )}
-        </View>
-        ) : null}
-
-        {/* Band 4: Learn Farming Workshops */}
-        {showWorkshops ? (
-        <View style={styles.sectionBlock}>
-          <AirbnbSectionHeader
-            title={locale === 'ta' ? 'விவசாயம் கற்க' : 'Learn farming workshops'}
-            subtitle={
-              locale === 'ta'
-                ? 'நேரடி இயற்கை விவசாயப் பயிற்சிகள்'
-                : 'Hands-on organic & kitchen garden sessions'
-            }
-            onSeeAll={() => openEventsDirectory('WORKSHOP')}
-            accessibilityLabel="See all farming workshops"
-          />
-          {workshopEvents.length > 0 ? (
-            <EventCarouselRow
-              events={workshopEvents}
-              locale={locale}
-              badgePrefix={locale === 'ta' ? 'பயிற்சி' : 'Workshop'}
-              onPressEvent={setSelectedEvent}
-            />
-          ) : (
-            <Text style={styles.emptyInlineText}>
-              {locale === 'ta'
-                ? 'இந்த மாவட்டத்தில் பயிற்சிகள் இல்லை.'
-                : 'No upcoming workshops in this district yet.'}
-            </Text>
-          )}
-        </View>
-        ) : null}
-
-        {/* Band 5: Farm Stays & Group Visits */}
-        {showStaysAndGroups && staysAndGroups.length > 0 ? (
+        {/* 4. Top Rated Farms (auto-filtered by selected district) */}
+        {loading ? (
+          <View style={styles.statePad}>
+            <LoadingView message="Loading verified farms..." />
+          </View>
+        ) : errorMsg ? (
+          <View style={styles.statePad}>
+            <ErrorState message={errorMsg} onRetry={() => void loadData(false)} />
+          </View>
+        ) : topRatedFarms.length > 0 ? (
           <View style={styles.sectionBlock}>
             <AirbnbSectionHeader
-              title={locale === 'ta' ? 'தங்குமிடம் & குழுப் பயணங்கள்' : 'Stays & group hosts'}
-              subtitle={
-                locale === 'ta'
-                  ? 'குடும்பம், நண்பர்கள் மற்றும் நிறுவனங்களுக்கு'
-                  : 'For families, friends & corporate teams'
+              title={
+                activeDistrictName
+                  ? locale === 'ta'
+                    ? `${activeDistrictName} — சிறந்த மதிப்பீடு`
+                    : `Top rated in ${activeDistrictName}`
+                  : locale === 'ta'
+                    ? 'சிறந்த மதிப்பீடு பெற்ற பண்ணைகள்'
+                    : 'Top rated farms'
               }
               onSeeAll={() =>
                 onOpenExplore({
-                  stayOrGroup: true,
                   ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
+                  ...(selectedCategoryCode ? { categoryCode: selectedCategoryCode } : {}),
+                  ...(filterFarmStay ? { hasFarmStay: true } : {}),
+                  ...(filterDining ? { hasDining: true } : {}),
+                  ...(filterGroupVisit ? { groupVisitSuitable: true } : {}),
                 })
               }
-              accessibilityLabel="See all stays and group hosts"
+              accessibilityLabel="See all top rated farms"
             />
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
               decelerationRate="fast"
-              snapToInterval={232}
-              snapToAlignment="start"
               contentContainerStyle={styles.horizontalList}
             >
-              {staysAndGroups.slice(0, 8).map((farm) => {
-                const farmName = pickBilingualText({ en: farm.name, ta: farm.nameTa }, locale);
-                const coverUrl = getCoverMediaUrl(farm);
-                const tag = farm.hasFarmStay
-                  ? locale === 'ta'
-                    ? 'தங்குமிடம்'
-                    : 'Farm Stay'
-                  : locale === 'ta'
-                    ? 'குழு விருந்து'
-                    : 'Group Host';
+              {topRatedFarms.map((farm) => {
+                const name = pickBilingualText({ en: farm.name, ta: farm.nameTa }, locale);
+                const distLabel = pickBilingualText(
+                  { en: farm.district.nameEn, ta: farm.district.nameTa },
+                  locale,
+                );
+                const cover = getCoverMediaUrl(farm);
+                const hasRating =
+                  typeof farm.averageRating === 'number' && (farm.reviewCount ?? 0) > 0;
                 return (
                   <SpringPressable
-                    key={`stay-${farm.id}`}
+                    key={farm.id}
                     onPress={() => onOpenFarm(farm.slug)}
-                    style={styles.heroCard}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${name}${hasRating ? `, rated ${farm.averageRating}` : ''}`}
+                    style={{ width: 208, marginRight: 12 }}
                   >
-                    <View style={styles.eventImageWrap}>
+                    <View
+                      style={{
+                        width: 208,
+                        aspectRatio: 4 / 3,
+                        borderRadius: 16,
+                        overflow: 'hidden',
+                        borderWidth: 1,
+                        borderColor: HAIRLINE,
+                        backgroundColor: FOREST_SOFT,
+                      }}
+                    >
                       <FarmImage
-                        url={coverUrl}
-                        fallbackTitle={farmName}
-                        height={156}
-                        borderRadius={20}
-                        style={styles.fillCard}
+                        url={cover}
+                        fallbackTitle={name}
+                        aspectRatio={4 / 3}
+                        borderRadius={15}
+                        style={{ width: 208 }}
                       />
-                      <View style={styles.floatingWhitePill}>
-                        <Text style={styles.floatingPillText}>{tag}</Text>
-                      </View>
                     </View>
-                    <View style={styles.cardMeta}>
-                      <Text style={styles.cardTitle} numberOfLines={1}>
-                        {farmName}
+                    <View
+                      style={{
+                        marginTop: 8,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 6,
+                      }}
+                    >
+                      <Text
+                        numberOfLines={1}
+                        style={{
+                          flex: 1,
+                          fontSize: 14,
+                          fontWeight: '700',
+                          color: TEXT_PRIMARY,
+                        }}
+                      >
+                        {name}
                       </Text>
-                      <Text style={styles.cardSub} numberOfLines={1}>
-                        {farm.city || farm.district.nameEn}
-                      </Text>
+                      {hasRating ? (
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: FOREST_GREEN }}>
+                          ★ {farm.averageRating!.toFixed(1)} ({farm.reviewCount})
+                        </Text>
+                      ) : (
+                        <Text style={{ fontSize: 11, fontWeight: '600', color: TEXT_SECONDARY }}>
+                          New
+                        </Text>
+                      )}
                     </View>
+                    <Text
+                      numberOfLines={1}
+                      style={{ fontSize: 12, color: TEXT_SECONDARY, marginTop: 1 }}
+                    >
+                      {distLabel}
+                    </Text>
                   </SpringPressable>
                 );
               })}
             </ScrollView>
+          </View>
+        ) : (
+          <View style={styles.statePad}>
+            <EmptyState
+              title="No verified farms found here"
+              description="Try another district or clear filters."
+              actionLabel="Reset Filters"
+              onAction={clearAllFilters}
+            />
+          </View>
+        )}
+
+        {/* 5. Events */}
+        <View style={styles.sectionBlock}>
+            <AirbnbSectionHeader
+              title={locale === 'ta' ? 'வரவிருக்கும் பண்ணை நிகழ்வுகள்' : 'Events'}
+              subtitle={
+                locale === 'ta'
+                  ? 'திருவிழாக்கள், விளையாட்டுகள் & விருந்துகள்'
+                  : 'Festivals, rural games & seasonal feasts'
+              }
+              onSeeAll={() => openEventsDirectory('EVENTS')}
+              accessibilityLabel="See all farm events"
+            />
+            {farmEvents.length > 0 ? (
+              <EventCarouselRow
+                events={farmEvents}
+                locale={locale}
+                onPressEvent={setSelectedEvent}
+              />
+            ) : (
+              <Text style={styles.emptyInlineText}>
+                {locale === 'ta'
+                  ? 'இந்த மாவட்டத்தில் நிகழ்வுகள் இல்லை.'
+                  : 'No upcoming events in this district yet.'}
+              </Text>
+            )}
+        </View>
+
+        {/* 6. Search by Activities (2-column 4:3 visual card grid) */}
+        {activityTags.length > 0 ? (
+          <View style={styles.sectionBlock}>
+            <AirbnbSectionHeader
+              title={locale === 'ta' ? 'செயல்பாடுகள் வாரியாகத் தேடு' : 'Search by activities'}
+              subtitle={
+                locale === 'ta'
+                  ? 'உங்களுக்குப் பிடித்த பண்ணை அனுபவத்தைத் தேர்ந்தெடுக்கவும்'
+                  : 'Pick an activity to find verified farms offering it'
+              }
+              onSeeAll={() =>
+                onOpenExplore({
+                  ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
+                  ...(selectedCategoryCode ? { categoryCode: selectedCategoryCode } : {}),
+                  ...(filterFarmStay ? { hasFarmStay: true } : {}),
+                  ...(filterDining ? { hasDining: true } : {}),
+                  ...(filterGroupVisit ? { groupVisitSuitable: true } : {}),
+                })
+              }
+              accessibilityLabel="Explore all farm activities"
+            />
+            <View
+              style={{
+                flexDirection: 'row',
+                flexWrap: 'wrap',
+                paddingHorizontal: 16,
+                gap: 12,
+              }}
+            >
+              {activityTags.map((act) => {
+                const actLabel = pickBilingualText({ en: act.labelEn, ta: act.labelTa }, locale);
+                return (
+                  <SpringPressable
+                    key={act.id}
+                    onPress={() =>
+                      onOpenExplore({
+                        search: act.labelEn,
+                        ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
+                      })
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel={`Search farms with ${actLabel}`}
+                    style={{ width: '48%' }}
+                  >
+                    <View
+                      style={{
+                        width: '100%',
+                        aspectRatio: 4 / 3,
+                        borderRadius: 16,
+                        overflow: 'hidden',
+                        borderWidth: 1,
+                        borderColor: HAIRLINE,
+                        backgroundColor: FOREST_SOFT,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      {act.imageUrl ? (
+                        <FarmImage
+                          url={act.imageUrl}
+                          fallbackTitle={actLabel}
+                          aspectRatio={4 / 3}
+                          borderRadius={15}
+                          style={styles.fillCard}
+                        />
+                      ) : (
+                        <AppIcon name="leaf" size={28} color={FOREST_GREEN} strokeWidth={1.8} />
+                      )}
+                    </View>
+                    <Text
+                      numberOfLines={2}
+                      style={{
+                        marginTop: 8,
+                        fontSize: 13.5,
+                        fontWeight: '700',
+                        color: TEXT_PRIMARY,
+                        lineHeight: 18,
+                      }}
+                    >
+                      {actLabel}
+                    </Text>
+                  </SpringPressable>
+                );
+              })}
+            </View>
           </View>
         ) : null}
       </ScrollView>

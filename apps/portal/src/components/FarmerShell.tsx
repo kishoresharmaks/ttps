@@ -4,10 +4,12 @@ import {
   CalendarCheckIcon,
   ChartBarIcon,
   ClockIcon,
+  CoinsIcon,
   EyeIcon,
   ImagesIcon,
   KeyIcon,
   LockKeyIcon,
+  MegaphoneIcon,
   PencilSimpleIcon,
   PlusCircleIcon,
   QrCodeIcon,
@@ -32,6 +34,9 @@ import { ConsoleLoading, PortalAccessDenied } from './KumoConsolePrimitives';
 
 const ALLOWED_FARMER_REDIRECTS = [
   '/farmer/finance/revenue',
+  '/farmer/tokens',
+  '/farmer/promotions',
+  '/farmer/promotions/new',
   '/farmer',
   '/farmer/events',
   '/farmer/analytics',
@@ -131,6 +136,11 @@ export function FarmerShell({ children }: FarmerShellProps) {
                 icon: <TractorIcon size={15} weight="duotone" />,
               },
               {
+                href: '/farmer/notifications',
+                label: 'Visitor Notifications',
+                icon: <SparkleIcon size={15} weight="duotone" />,
+              },
+              {
                 href: '/farmer/analytics',
                 label: 'Visitor Insights',
                 icon: <ChartBarIcon size={15} weight="duotone" />,
@@ -197,6 +207,16 @@ export function FarmerShell({ children }: FarmerShellProps) {
                       icon: <ImagesIcon size={15} weight="duotone" />,
                     },
                     {
+                      href: `/farmer/farms/${activeFarmId}/verification`,
+                      label: 'Verification Status',
+                      icon: <ClockIcon size={15} weight="duotone" />,
+                    },
+                    {
+                      href: `/farmer/farms/${activeFarmId}/reviews`,
+                      label: 'Reviews & Ratings',
+                      icon: <SparkleIcon size={15} weight="duotone" />,
+                    },
+                    {
                       href: `/farmer/farms/${activeFarmId}/support`,
                       label: 'Coordinator & History',
                       icon: <UsersThreeIcon size={15} weight="duotone" />,
@@ -220,6 +240,28 @@ export function FarmerShell({ children }: FarmerShellProps) {
                 },
               ]
             : []),
+          {
+            id: 'farmer:growth',
+            label: 'My Growth',
+            defaultOpen: true,
+            items: [
+              {
+                href: '/farmer/tokens',
+                label: 'Token Wallet',
+                icon: <CoinsIcon size={15} weight="duotone" />,
+              },
+              {
+                href: '/farmer/promotions',
+                label: 'Farm Promotions',
+                icon: <MegaphoneIcon size={15} weight="duotone" />,
+              },
+              {
+                href: '/farmer/promotions/new',
+                label: 'Create Campaign',
+                icon: <PlusCircleIcon size={15} weight="duotone" />,
+              },
+            ],
+          },
           {
             id: 'farmer:finance',
             label: 'Finance',

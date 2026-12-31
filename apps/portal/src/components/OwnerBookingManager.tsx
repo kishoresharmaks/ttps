@@ -16,6 +16,7 @@ import {
   BookingStatus,
   CursorPaginationMeta,
   SupportedLocale,
+  enumerateDatesInRange,
   pickBilingualText,
   todayInIndia,
 } from '@ttps/shared';
@@ -74,6 +75,23 @@ interface FarmBookingItem {
   payments?: Array<{ provider: string; status: string; amountPaise: number }>;
 }
 
+interface GroupRequestSlotItem {
+  id: string;
+  slotId: string;
+  slotDate: string;
+  reservedSeats: number;
+  slot?: {
+    id: string;
+    slotDate: string;
+    startTime: string;
+    endTime: string;
+    totalCapacity: number;
+    bookedSeats: number;
+    status: string;
+    experience?: { id: string; titleEn: string; titleTa: string | null };
+  };
+}
+
 interface GroupRequestItem {
   id: string;
   programType: string;
@@ -83,6 +101,10 @@ interface GroupRequestItem {
   requirements: string | null;
   status: string;
   quotedTotalPaise: number | null;
+  quoteExpiresAt?: string | null;
+  hostNotes?: string | null;
+  slots?: GroupRequestSlotItem[];
+  convertedBooking?: { id: string; bookingCode: string; status: string } | null;
 }
 
 export function OwnerBookingManager({
@@ -94,10 +116,11 @@ export function OwnerBookingManager({
   farmId: string;
   locale: SupportedLocale;
   accessToken: string | null;
-  sectionMode?: 'all' | 'slots' | 'bookings';
+  sectionMode?: 'all' | 'slots' | 'bookings' | 'groups';
 }) {
   const showSlotsSection = sectionMode === 'all' || sectionMode === 'slots';
   const showBookingsSection = sectionMode === 'all' || sectionMode === 'bookings';
+  const showGroupsSection = sectionMode === 'all' || sectionMode === 'groups';
   const [experiences, setExperiences] = useState<ExperienceItem[]>([]);
   const [slots, setSlots] = useState<SlotItem[]>([]);
   const [slotStatusFilter, setSlotStatusFilter] = useState<'ALL' | 'OPEN' | 'FULL' | 'PAUSED' | 'CANCELLED'>('ALL');
@@ -112,6 +135,8 @@ export function OwnerBookingManager({
   const [bookingFromDate, setBookingFromDate] = useState('');
   const [bookingToDate, setBookingToDate] = useState('');
   const [groupRequests, setGroupRequests] = useState<GroupRequestItem[]>([]);
+  const [groupSlotIds, setGroupSlotIds] = useState<Record<string, string[]>>({});
+  const [confirmQuoteId, setConfirmQuoteId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [showGateCheckIn, setShowGateCheckIn] = useState(false);
@@ -157,10 +182,10 @@ export function OwnerBookingManager({
       .then(() => {
         if (active) setLoading(true);
         return Promise.all([
-          showSlotsSection
+          showSlotsSection || showGroupsSection
             ? portalApiRequest<ExperienceItem[]>(`/owner/farms/${farmId}/experiences`, { accessToken })
             : Promise.resolve([] as ExperienceItem[]),
-          showSlotsSection
+          showSlotsSection || showGroupsSection
             ? portalApiRequest<SlotItem[]>(`/owner/farms/${farmId}/slots`, { accessToken })
             : Promise.resolve([] as SlotItem[]),
           showBookingsSection
@@ -169,7 +194,7 @@ export function OwnerBookingManager({
                 { accessToken }
               )
             : Promise.resolve({ items: [] as FarmBookingItem[], pagination: null }),
-          showSlotsSection
+          showGroupsSection
             ? portalApiRequest<GroupRequestItem[]>(`/owner/farms/${farmId}/group-program-requests`, {
                 accessToken,
               })
@@ -204,6 +229,7 @@ export function OwnerBookingManager({
     bookingToDate,
     showSlotsSection,
     showBookingsSection,
+    showGroupsSection,
     reloadTick,
   ]);
 
@@ -299,9 +325,16 @@ export function OwnerBookingManager({
   async function handleGroupResponse(requestId: string, decision: 'QUOTE' | 'DECLINE') {
     if (!accessToken) return;
     const quote = Number(quotesInr[requestId]);
-    if (decision === 'QUOTE' && (!Number.isFinite(quote) || quote <= 0)) {
-      setErrorMsg('Enter a group quote greater than ₹0.');
-      return;
+    const selectedSlotIds = groupSlotIds[requestId] ?? [];
+    if (decision === 'QUOTE') {
+      if (!Number.isFinite(quote) || quote <= 0) {
+        setErrorMsg('Enter an all-inclusive group quote greater than ₹0.');
+        return;
+      }
+      if (selectedSlotIds.length === 0) {
+        setErrorMsg('Select availability slots covering every date in the requested range.');
+        return;
+      }
     }
     setBusy(true);
     setErrorMsg(null);
@@ -311,11 +344,12 @@ export function OwnerBookingManager({
         method: 'POST', accessToken,
         body: {
           decision,
-          ...(decision === 'QUOTE' ? { quotedTotalPaise: Math.round(quote * 100) } : {}),
+          ...(decision === 'QUOTE' ? { quotedTotalPaise: Math.round(quote * 100), slotIds: selectedSlotIds } : {}),
           hostNotes: hostNotes[requestId]?.trim() || undefined,
         },
       });
-      setStatusMsg(decision === 'QUOTE' ? 'Quote sent to the customer.' : 'Request declined.');
+      setConfirmQuoteId(null);
+      setStatusMsg(decision === 'QUOTE' ? 'All-inclusive quote sent (valid for 72 hours).' : 'Request declined.');
       setReloadTick((n) => n + 1);
     } catch (err) {
       setErrorMsg((err as ApiErrorPayload).message || 'Unable to update group request');
@@ -625,20 +659,245 @@ export function OwnerBookingManager({
           {bulkResult && <p role="status" className="mt-3 text-xs text-emerald-800">{bulkResult}</p>}
         </LayerCard.Primary>
       </LayerCard>
+        </>
+      )}
 
+      {showGroupsSection && (
       <LayerCard>
         <LayerCard.Secondary className="text-sm font-semibold text-kumo-strong">Group visit requests ({groupRequests.length})</LayerCard.Secondary>
         <LayerCard.Primary className="space-y-3">
           {groupRequests.length === 0 && <p className="text-xs text-kumo-subtle">Group requests for this farm will appear here.</p>}
-          {groupRequests.map((item) => <div key={item.id} className="space-y-2 rounded-lg border border-kumo-fill bg-kumo-elevated p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm text-kumo-strong">{item.programType.replaceAll('_', ' ')} · {item.estimatedGuests} guests</strong><Badge variant={item.status === 'REQUESTED' ? 'orange' : 'green'}>{item.status.replaceAll('_', ' ')}</Badge></div>
-            <p className="text-xs text-kumo-subtle">Preferred {item.preferredStartDate.slice(0, 10)} – {item.preferredEndDate.slice(0, 10)}{item.requirements ? ` · ${item.requirements}` : ''}</p>
-            {item.status === 'REQUESTED' && <div className="flex flex-wrap items-end gap-2"><label className="text-xs text-kumo-subtle">Quote total (₹)<input aria-label={`Quote for ${item.programType}`} type="number" min="0" step="0.01" value={quotesInr[item.id] ?? ''} onChange={(e) => setQuotesInr({ ...quotesInr, [item.id]: e.target.value })} className="mt-1 block rounded-lg border border-kumo-fill bg-kumo-base px-3 py-2" /></label><label className="min-w-44 flex-1 text-xs text-kumo-subtle">Note<input aria-label="Host note" value={hostNotes[item.id] ?? ''} onChange={(e) => setHostNotes({ ...hostNotes, [item.id]: e.target.value })} className="mt-1 w-full rounded-lg border border-kumo-fill bg-kumo-base px-3 py-2" /></label><Button type="button" size="sm" disabled={busy} onClick={() => void handleGroupResponse(item.id, 'QUOTE')}>Send quote</Button><Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void handleGroupResponse(item.id, 'DECLINE')}>Decline</Button></div>}
-            {item.quotedTotalPaise !== null && <p className="text-xs text-kumo-subtle">Quote: ₹{(item.quotedTotalPaise / 100).toFixed(2)}</p>}
-          </div>)}
+          {groupRequests.map((item) => {
+            const startIso = item.preferredStartDate.slice(0, 10);
+            const endIso = item.preferredEndDate.slice(0, 10);
+            const requiredDates = enumerateDatesInRange(startIso, endIso);
+            const eligibleSlots = slots.filter((slot) => {
+              const slotIso = slot.slotDate.slice(0, 10);
+              return (
+                slot.status === 'OPEN' &&
+                slotIso >= startIso &&
+                slotIso <= endIso &&
+                slot.totalCapacity - slot.bookedSeats >= item.estimatedGuests
+              );
+            });
+            const eligibleDateSet = new Set(eligibleSlots.map((s) => s.slotDate.slice(0, 10)));
+            const selectedIds = groupSlotIds[item.id] ?? [];
+            const coveredDates = new Set(
+              eligibleSlots.filter((s) => selectedIds.includes(s.id)).map((s) => s.slotDate.slice(0, 10)),
+            );
+            const missingDates = requiredDates.filter((d) => !coveredDates.has(d));
+            const unselectedDates = missingDates.filter((d) => eligibleDateSet.has(d));
+            const blockedDateDetails = missingDates
+              .filter((d) => !eligibleDateSet.has(d))
+              .map((d) => {
+                const daySlots = slots.filter((s) => s.slotDate.slice(0, 10) === d);
+                if (daySlots.length === 0) return `${d} (no slot created)`;
+                const openDaySlots = daySlots.filter((s) => s.status === 'OPEN');
+                if (openDaySlots.length === 0) {
+                  return `${d} (${daySlots[0]?.status.toLowerCase() ?? 'closed'})`;
+                }
+                const maxRemaining = Math.max(
+                  ...openDaySlots.map((s) => Math.max(0, s.totalCapacity - s.bookedSeats)),
+                );
+                return maxRemaining === 0
+                  ? `${d} (full/booked)`
+                  : `${d} (only ${maxRemaining} seats left, need ${item.estimatedGuests})`;
+              });
+
+            return (
+              <div
+                key={item.id}
+                className="space-y-3 rounded-xl border border-[#e2d8c5] bg-[#FAF9F6] p-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <strong className="text-sm text-[#133822]">
+                    {item.programType.replaceAll('_', ' ')} · {item.estimatedGuests} guests
+                  </strong>
+                  <Badge variant={item.status === 'REQUESTED' ? 'orange' : item.status === 'DECLINED' ? 'neutral' : 'green'}>
+                    {item.status.replaceAll('_', ' ')}
+                  </Badge>
+                </div>
+                <p className="text-xs text-[#5d5a52]">
+                  Requested dates: {startIso} to {endIso} ({requiredDates.length} day{requiredDates.length === 1 ? '' : 's'})
+                  {item.requirements ? ` · ${item.requirements}` : ''}
+                </p>
+
+                {item.status === 'REQUESTED' && (
+                  <div className="space-y-3 rounded-lg border border-[#e5dccb] bg-[#F2ECE1]/60 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#133822]">
+                        Select availability slots covering all {requiredDates.length} date(s)
+                      </span>
+                      {missingDates.length === 0 ? (
+                        <span className="text-xs font-semibold text-emerald-700">
+                          All dates covered
+                        </span>
+                      ) : unselectedDates.length > 0 ? (
+                        <span className="text-xs font-medium text-[#133822]">
+                          Unselected (tick below): {unselectedDates.join(', ')}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    {blockedDateDetails.length > 0 && (
+                      <div className="rounded-md border border-[#D4652F]/40 bg-[#D4652F]/10 px-2.5 py-2 text-xs text-[#7c3d1e]">
+                        <strong className="font-semibold">No open slot available for:</strong>{' '}
+                        {blockedDateDetails.join('; ')}. Generate or open slots with at least{' '}
+                        {item.estimatedGuests} seats above before quoting (or decline this request).
+                      </div>
+                    )}
+
+                    {eligibleSlots.length === 0 ? (
+                      <p className="text-xs text-[#7c3d1e]">
+                        No OPEN slots with at least {item.estimatedGuests} available seats found between {startIso} and {endIso}. Create slots above first.
+                      </p>
+                    ) : (
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {eligibleSlots.map((slot) => {
+                          const checked = selectedIds.includes(slot.id);
+                          const remaining = slot.totalCapacity - slot.bookedSeats;
+                          const exp = experiences.find((e) => e.id === slot.experienceId);
+                          return (
+                            <label
+                              key={slot.id}
+                              className={`flex cursor-pointer items-start gap-2 rounded-lg border p-2 text-xs transition ${
+                                checked
+                                  ? 'border-[#133822] bg-white text-[#133822]'
+                                  : 'border-[#ddd3c0] bg-[#FAF9F6] text-[#4b4842]'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => {
+                                  const next = checked
+                                    ? selectedIds.filter((id) => id !== slot.id)
+                                    : [...selectedIds, slot.id];
+                                  setGroupSlotIds({ ...groupSlotIds, [item.id]: next });
+                                  setConfirmQuoteId(null);
+                                }}
+                                className="mt-0.5"
+                              />
+                              <span>
+                                <strong className="block">{slot.slotDate.slice(0, 10)} · {slot.startTime}–{slot.endTime}</strong>
+                                <span className="text-[#6b665d]">
+                                  {exp ? pickBilingualText({ en: exp.titleEn, ta: exp.titleTa }, locale) : 'Experience'} · {remaining}/{slot.totalCapacity} seats open
+                                </span>
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-end gap-2">
+                      <label className="text-xs font-medium text-[#133822]">
+                        All-inclusive quote total (₹)
+                        <input
+                          aria-label={`Quote for ${item.programType}`}
+                          type="number"
+                          min="1"
+                          step="0.01"
+                          value={quotesInr[item.id] ?? ''}
+                          onChange={(e) => {
+                            setQuotesInr({ ...quotesInr, [item.id]: e.target.value });
+                            setConfirmQuoteId(null);
+                          }}
+                          className="mt-1 block rounded-lg border border-[#d6ccb9] bg-white px-3 py-2 text-sm"
+                        />
+                      </label>
+                      <label className="min-w-44 flex-1 text-xs font-medium text-[#133822]">
+                        Host note
+                        <input
+                          aria-label="Host note"
+                          value={hostNotes[item.id] ?? ''}
+                          onChange={(e) => setHostNotes({ ...hostNotes, [item.id]: e.target.value })}
+                          className="mt-1 w-full rounded-lg border border-[#d6ccb9] bg-white px-3 py-2 text-sm"
+                        />
+                      </label>
+
+                      {confirmQuoteId === item.id ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={busy || missingDates.length > 0}
+                            onClick={() => void handleGroupResponse(item.id, 'QUOTE')}
+                          >
+                            Confirm &amp; Send 72h Quote
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => setConfirmQuoteId(null)}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      ) : (
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={busy || missingDates.length > 0 || !quotesInr[item.id]}
+                          onClick={() => setConfirmQuoteId(item.id)}
+                        >
+                          Review &amp; Quote
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => void handleGroupResponse(item.id, 'DECLINE')}
+                      >
+                        Decline
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {item.quotedTotalPaise !== null && (
+                  <p className="text-xs font-medium text-[#133822]">
+                    All-inclusive quote: ₹{(item.quotedTotalPaise / 100).toFixed(2)}
+                    {item.quoteExpiresAt ? ` · Valid until ${new Date(item.quoteExpiresAt).toLocaleString()}` : ''}
+                    {item.hostNotes ? ` · ${item.hostNotes}` : ''}
+                  </p>
+                )}
+                {(item.slots?.length ?? 0) > 0 && (
+                  <p className="text-xs text-[#5d5a52]">
+                    Linked slots: {item.slots?.map((gs) => `${gs.slotDate.slice(0, 10)}${gs.slot ? ` (${gs.slot.startTime}–${gs.slot.endTime})` : ''}`).join(', ')}
+                  </p>
+                )}
+                {item.status === 'QUOTED' && (
+                  <div>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => void handleGroupResponse(item.id, 'DECLINE')}
+                    >
+                      Withdraw &amp; Decline Quote
+                    </Button>
+                  </div>
+                )}
+                {item.convertedBooking && (
+                  <p className="text-xs font-semibold text-emerald-800">
+                    Booking: {item.convertedBooking.bookingCode} ({item.convertedBooking.status})
+                  </p>
+                )}
+              </div>
+            );
+          })}
         </LayerCard.Primary>
       </LayerCard>
+      )}
 
+      {showSlotsSection && (
+        <>
       <LayerCard>
         <LayerCard.Secondary className="text-sm font-semibold text-kumo-strong">
           Experiences ({experiences.length})

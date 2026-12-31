@@ -10,3 +10,5 @@ allowBuilds:
   prisma: true
 minimumReleaseAgeExclude:
   - react-native-web@0.22.0
+overrides:
+  'metro-symbolicate@0.87.4': '0.88.2'

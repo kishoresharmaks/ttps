@@ -93,7 +93,7 @@ function EventsJsonLd({
       type="application/ld+json"
       // Safe structured data serialized from typed DB DTOs
       dangerouslySetInnerHTML={{
-        __html: JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }),
+        __html: JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c'),
       }}
     />
   );

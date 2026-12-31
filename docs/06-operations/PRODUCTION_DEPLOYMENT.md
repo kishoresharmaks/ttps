@@ -20,6 +20,8 @@ TTPS runs without Redis (`REDIS_URL` is omitted from `/var/www/ttps/apps/api/.en
 
 ## 3. PostgreSQL Database
 
+The Prisma CLI loads `apps/api/.env` first, then the workspace root `.env`. Keep the server database URL in `apps/api/.env`; run `pnpm db:migrate` from `apps/api` only after a verified backup and migration rehearsal.
+
 - Database: `ttps_prod`
 - Application role: `ttps_app` (least privilege on `ttps_prod` only)
 - Connection: local loopback `127.0.0.1:5432` (credentials stored only in `/var/www/ttps/apps/api/.env`, mode `600`)

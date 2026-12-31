@@ -10,6 +10,7 @@ import { RedisThrottlerStorage } from './common/redis-throttler.storage';
 import { loadApiEnv } from './config/env';
 import { DddpModule } from './dddp/dddp.module';
 import { DistrictsModule } from './districts/districts.module';
+import { FarmVerificationModule } from './farm-verification/farm-verification.module';
 import { FarmerModule } from './farmer/farmer.module';
 import { HealthModule } from './health/health.module';
 import { MarketplaceModule } from './marketplace/marketplace.module';
@@ -18,6 +19,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { PartnersModule } from './partners/partners.module';
 import { PortalsModule } from './portals/portals.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { PromotionsModule } from './promotions/promotions.module';
 import { PublicModule } from './public/public.module';
 
 @Module({
@@ -33,11 +35,13 @@ import { PublicModule } from './public/public.module';
       },
     }),
     PrismaModule,
+    PromotionsModule,
     NotificationsModule,
     AuthModule,
     AdminOpsModule,
     DddpModule,
     DistrictsModule,
+    FarmVerificationModule,
     FarmerModule,
     MediaModule,
     PartnersModule,

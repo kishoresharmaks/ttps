@@ -1,22 +1,7 @@
 import type { Metadata } from 'next';
-import { Noto_Sans, Noto_Sans_Tamil } from 'next/font/google';
 import type { ReactNode } from 'react';
 import { DEFAULT_SITE_BRANDING, SiteBrandingConfigDto } from '@ttps/shared';
 import './globals.css';
-
-const notoSans = Noto_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-sans',
-  display: 'swap',
-});
-
-const notoTamil = Noto_Sans_Tamil({
-  subsets: ['tamil'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-tamil',
-  display: 'swap',
-});
 
 function resolveAssetUrl(apiUrl: string, url: string | null | undefined): string | undefined {
   if (!url) return undefined;
@@ -101,7 +86,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="en" className={`${notoSans.variable} ${notoTamil.variable}`}>
+    <html lang="en">
       <body className="min-h-screen bg-[#FAF6EE] text-[#1C271E] font-sans antialiased selection:bg-[#1B5E3F]/15 selection:text-[#144830]">
         {children}
       </body>

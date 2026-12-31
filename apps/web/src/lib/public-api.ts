@@ -22,6 +22,7 @@ export interface PublicCatalogueItem {
   code: string;
   labelEn: string;
   labelTa: string | null;
+  imageUrl?: string | null;
 }
 
 export interface PublicFarmCardItem {
@@ -72,6 +73,7 @@ export interface PublicFarmDetail {
   } | null;
   categoryCode?: string | null;
   category?: { code: string; labelEn: string; labelTa: string | null } | null;
+  farmerId?: string | null;
   farmerDisplayName: string | null;
   address: string | null;
   villageArea: string | null;
@@ -107,6 +109,7 @@ export interface PublicFarmDetail {
     nameTa: string | null;
     descriptionEn: string | null;
     descriptionTa: string | null;
+    imageUrl?: string | null;
   }>;
   facilities: Array<{
     id: string;
@@ -145,6 +148,63 @@ export async function fetchLiveDistricts(): Promise<PublicDistrictItem[]> {
     return (await res.json()) as PublicDistrictItem[];
   } catch {
     return [];
+  }
+}
+
+export interface PublicFarmerProfile {
+  id: string;
+  displayName: string;
+  bio: string | null;
+  memberSince: string;
+  totalFarms: number;
+  districts: Array<{ id: string; nameEn: string; nameTa: string }>;
+  ratingSummary: {
+    averageRating: number | null;
+    totalReviews: number;
+    breakdown: Record<number, number>;
+  };
+  farms: Array<{
+    id: string;
+    slug: string;
+    name: string;
+    nameTa: string | null;
+    city: string | null;
+    villageArea: string | null;
+    hasDining: boolean | null;
+    hasFarmStay: boolean | null;
+    groupVisitSuitable: boolean | null;
+    approvedCapacity: number | null;
+    district: { id: string; code: string; nameEn: string; nameTa: string };
+    coverUrl: string | null;
+    averageRating: number | null;
+    reviewCount: number;
+  }>;
+  recentReviews: Array<{
+    id: string;
+    rating: number;
+    comment: string | null;
+    hostReply: string | null;
+    hostRepliedAt: string | null;
+    reviewerName: string;
+    createdAt: string;
+    farmSlug: string;
+    farmName: string;
+    farmNameTa: string | null;
+  }>;
+}
+
+export async function fetchPublicFarmerProfile(
+  farmerId: string,
+): Promise<PublicFarmerProfile | null> {
+  try {
+    const res = await fetch(
+      `${getPublicApiBaseUrl()}/public/farmers/${encodeURIComponent(farmerId)}`,
+      { cache: 'no-store' },
+    );
+    if (!res.ok) return null;
+    return (await res.json()) as PublicFarmerProfile;
+  } catch {
+    return null;
   }
 }
 
@@ -629,6 +689,52 @@ export async function customerApiRequest<T>(
     throw err;
   }
   return payload as T;
+}
+
+export interface PublicEventDetail {
+  id: string;
+  farmId: string;
+  titleEn: string;
+  titleTa: string | null;
+  descriptionEn: string;
+  descriptionTa: string | null;
+  category: string;
+  eventDate: string;
+  endDate: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  entryFeePaise: number | null;
+  maxCapacity: number | null;
+  highlights: string | null;
+  imageUrl: string | null;
+  showContact: boolean;
+  status: string;
+  farm: {
+    id: string;
+    slug: string;
+    name: string;
+    nameTa: string | null;
+    city: string | null;
+    villageArea: string | null;
+    farmerUserId: string;
+    publicContactPhone: string | null;
+    publicContactWhatsapp: string | null;
+    coverUrl: string | null;
+    district: { id: string; code: string; nameEn: string; nameTa: string; stateName?: string };
+  };
+}
+
+export async function fetchPublicEventById(eventId: string): Promise<PublicEventDetail | null> {
+  try {
+    const res = await fetch(
+      `${getPublicApiBaseUrl()}/public/events/${encodeURIComponent(eventId)}`,
+      { cache: 'no-store' },
+    );
+    if (!res.ok) return null;
+    return (await res.json()) as PublicEventDetail;
+  } catch {
+    return null;
+  }
 }
 
 export async function fetchPublicEvents(params?: {

@@ -13,6 +13,7 @@ For each variable document:
 - Safe example using placeholders only.
 
 Rules:
+- Production API startup requires `DATABASE_URL`, a dedicated `MFA_ENCRYPTION_KEY` of at least 32 characters, public HTTPS web/portal URLs, and exact HTTPS `CORS_ORIGINS` entries.
 - Commit `.env.example` with placeholders, not real values.
 - Keep production secrets in an approved secret manager/environment.
 - Never print secrets in logs or agent responses.

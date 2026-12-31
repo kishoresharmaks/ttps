@@ -21,7 +21,16 @@ export const publicFarmsQuerySchema = z.object({
   hasDining: z.coerce.boolean().optional(),
   hasFarmStay: z.coerce.boolean().optional(),
   groupVisitSuitable: z.coerce.boolean().optional(),
+  sort: z.enum(['newest', 'top_rated']).optional(),
   ...cursorPaginationQueryFields(18, 50),
+});
+
+export const farmerReviewReplySchema = z.object({
+  reply: z.string().trim().min(2).max(1500),
+});
+
+export const farmerReviewModerationSchema = z.object({
+  moderationStatus: z.enum(['PUBLISHED', 'HIDDEN']),
 });
 
 export const publicReviewsQuerySchema = z.object(cursorPaginationQueryFields(10, 50));
@@ -66,6 +75,21 @@ export const recordPublicAnalyticsEventSchema = z.object({
   metadata: analyticsMetadataSchema.optional(),
 });
 
+export const recordFarmLeadSchema = z.object({
+  farmId: z.string().uuid(),
+  action: z.enum(['profile_viewed', 'call_clicked', 'whatsapp_clicked']),
+  platform: z.enum(['web', 'mobile']).default('web'),
+  guestName: z.string().trim().min(2).max(120).optional(),
+  guestPhone: z
+    .string()
+    .trim()
+    .regex(/^\+?[0-9\s\-()]{8,18}$/, 'Enter a valid mobile number')
+    .optional(),
+  guestLocation: z.string().trim().min(2).max(140).optional(),
+  latitude: z.number().min(-90).max(90).optional(),
+  longitude: z.number().min(-180).max(180).optional(),
+});
+
 export const adminAnalyticsQuerySchema = z
   .object({
     from: z.string().date().optional(),
@@ -80,6 +104,9 @@ export const adminAnalyticsQuerySchema = z
   });
 
 export type PublicFarmsQuery = z.infer<typeof publicFarmsQuerySchema>;
+export type FarmerReviewReplyRequest = z.infer<typeof farmerReviewReplySchema>;
+export type FarmerReviewModerationRequest = z.infer<typeof farmerReviewModerationSchema>;
 export type PublicReviewsQuery = z.infer<typeof publicReviewsQuerySchema>;
 export type RecordPublicAnalyticsEventRequest = z.infer<typeof recordPublicAnalyticsEventSchema>;
+export type RecordFarmLeadRequest = z.infer<typeof recordFarmLeadSchema>;
 export type AdminAnalyticsQuery = z.infer<typeof adminAnalyticsQuerySchema>;

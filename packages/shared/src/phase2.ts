@@ -17,6 +17,27 @@ export type BookingStatus = (typeof BOOKING_STATUSES)[number];
 export const BOOKING_HOLD_MINUTES = 15 as const;
 export const MAX_ACTIVE_HOLDS = 3 as const;
 export const REHOLD_COOLDOWN_MINUTES = 30 as const;
+export const GROUP_QUOTE_VALIDITY_HOURS = 72 as const;
+
+export const BOOKING_TYPES = ['STANDARD', 'GROUP_QUOTED'] as const;
+export type BookingType = (typeof BOOKING_TYPES)[number];
+
+export function computeGroupQuoteExpiry(issuedAt: Date = new Date()): Date {
+  return new Date(issuedAt.getTime() + GROUP_QUOTE_VALIDITY_HOURS * 3_600_000);
+}
+
+export function enumerateDatesInRange(startIso: string, endIso: string): string[] {
+  const start = new Date(`${startIso.slice(0, 10)}T00:00:00.000Z`);
+  const end = new Date(`${endIso.slice(0, 10)}T00:00:00.000Z`);
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end < start) {
+    return [];
+  }
+  const dates: string[] = [];
+  for (let ms = start.getTime(); ms <= end.getTime(); ms += 86_400_000) {
+    dates.push(new Date(ms).toISOString().slice(0, 10));
+  }
+  return dates;
+}
 
 export const updateCustomerProfileSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
@@ -186,6 +207,7 @@ export const createBookingSchema = z.object({
   farmId: z.string().uuid(),
   experienceId: z.string().uuid(),
   slotId: z.string().uuid(),
+  slotIds: z.array(z.string().uuid()).min(1).max(30).optional(),
   guestCount: z.number().int().positive().max(500),
   idempotencyKey: z.string().trim().min(8).max(120),
   provider: z.enum(PAYMENT_PROVIDERS).default('SANDBOX'),
@@ -215,13 +237,34 @@ export const createGroupProgramRequestSchema = z.object({
   message: 'Preferred end date must be on or after start date',
 });
 
-export const respondGroupProgramRequestSchema = z.object({
-  decision: z.enum(['QUOTE', 'DECLINE']),
-  quotedTotalPaise: z.number().int().positive().max(100_000_000).optional(),
-  hostNotes: z.string().trim().max(2000).optional(),
-}).refine((v) => v.decision !== 'QUOTE' || v.quotedTotalPaise !== undefined, {
-  message: 'A quoted total is required when sending a quote',
-});
+export const respondGroupProgramRequestSchema = z
+  .object({
+    decision: z.enum(['QUOTE', 'DECLINE']),
+    quotedTotalPaise: z.number().int().positive().max(100_000_000).optional(),
+    slotIds: z.array(z.string().uuid()).min(1).max(60).optional(),
+    hostNotes: z.string().trim().max(2000).optional(),
+  })
+  .strict()
+  .refine((v) => v.decision !== 'QUOTE' || v.quotedTotalPaise !== undefined, {
+    message: 'A quoted total is required when sending a quote',
+  })
+  .refine((v) => v.decision !== 'QUOTE' || (v.slotIds?.length ?? 0) > 0, {
+    message: 'At least one availability slot must be selected when sending a quote',
+  });
+
+export const declineGroupProgramRequestSchema = z
+  .object({
+    reason: z.string().trim().max(500).optional(),
+  })
+  .strict();
+
+export const checkoutGroupProgramSchema = z
+  .object({
+    idempotencyKey: z.string().trim().min(8).max(120),
+    provider: z.enum(PAYMENT_PROVIDERS).default('SANDBOX'),
+    guestNotes: z.string().trim().max(1000).optional(),
+  })
+  .strict();
 
 export const createCustomerTripSchema = z.object({
   title: z.string().trim().min(2).max(120),
@@ -724,16 +767,19 @@ export function formatBpsToPercentInput(bps: number): string {
 export function calculateBookingAmounts(input: {
   unitPricePaise: number;
   guestCount: number;
+  daysCount?: number;
   commissionBps: number;
   platformFeePaise: number;
   taxBps?: number;
 }) {
-  const subtotalPaise = input.unitPricePaise * input.guestCount;
+  const days = Math.max(1, Math.floor(input.daysCount ?? 1));
+  const subtotalPaise = input.unitPricePaise * input.guestCount * days;
   const platformCommissionPaise = Math.round((subtotalPaise * input.commissionBps) / 10_000);
   const taxPaise = Math.round((subtotalPaise * (input.taxBps ?? 0)) / 10_000);
   const farmerNetPaise = Math.max(0, subtotalPaise - platformCommissionPaise - taxPaise);
   const totalPayablePaise = subtotalPaise + input.platformFeePaise;
   return {
+    daysCount: days,
     subtotalPaise,
     platformCommissionPaise,
     taxPaise,
@@ -784,6 +830,8 @@ export type CollectArrivalPaymentRequest = z.infer<typeof collectArrivalPaymentS
 export type SettleCommissionReceivableRequest = z.infer<typeof settleCommissionReceivableSchema>;
 export type CreateGroupProgramRequest = z.infer<typeof createGroupProgramRequestSchema>;
 export type RespondGroupProgramRequest = z.infer<typeof respondGroupProgramRequestSchema>;
+export type DeclineGroupProgramRequest = z.infer<typeof declineGroupProgramRequestSchema>;
+export type CheckoutGroupProgramRequest = z.infer<typeof checkoutGroupProgramSchema>;
 export type CreateCustomerTripRequest = z.infer<typeof createCustomerTripSchema>;
 export type AddCustomerTripStopRequest = z.infer<typeof addCustomerTripStopSchema>;
 export type CreateAvailabilitySlotRequest = z.infer<typeof createAvailabilitySlotSchema>;

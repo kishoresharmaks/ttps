@@ -4,12 +4,14 @@ import {
   CalendarCheckIcon,
   ChartBarIcon,
   ClipboardTextIcon,
+  CoinsIcon,
   CurrencyInrIcon,
   EyeIcon,
   FileTextIcon,
   HandshakeIcon,
   HeartbeatIcon,
   MapPinIcon,
+  MegaphoneIcon,
   NotePencilIcon,
   QrCodeIcon,
   ShieldCheckIcon,
@@ -174,6 +176,16 @@ export function OpsShell({ mode, children }: OpsShellProps) {
               defaultOpen: true,
               items: [
                 {
+                  href: '/admin/verifications',
+                  label: 'Farm Verifications',
+                  icon: <ShieldCheckIcon size={15} weight="duotone" />,
+                },
+                {
+                  href: '/admin/verifications/mappings',
+                  label: 'District DDDP Mappings',
+                  icon: <MapPinIcon size={15} weight="duotone" />,
+                },
+                {
                   href: '/admin',
                   label: t.opsPortal.actions.queueNav,
                   icon: <ClipboardTextIcon size={15} weight="duotone" />,
@@ -233,6 +245,28 @@ export function OpsShell({ mode, children }: OpsShellProps) {
                   href: '/admin/partners',
                   label: 'Partner Network',
                   icon: <HandshakeIcon size={15} weight="duotone" />,
+                },
+              ],
+            },
+            {
+              id: 'admin:monetization',
+              label: 'Monetization',
+              defaultOpen: true,
+              items: [
+                {
+                  href: '/admin/monetization/tokens',
+                  label: 'Token Management',
+                  icon: <CoinsIcon size={15} weight="duotone" />,
+                },
+                {
+                  href: '/admin/monetization/settings',
+                  label: 'Promotion Settings',
+                  icon: <SlidersHorizontalIcon size={15} weight="duotone" />,
+                },
+                {
+                  href: '/admin/monetization/campaigns',
+                  label: 'Campaigns & Reports',
+                  icon: <MegaphoneIcon size={15} weight="duotone" />,
                 },
               ],
             },

@@ -2,6 +2,7 @@ import { getTranslations, pickBilingualText, resolveLocale } from '@ttps/shared'
 import type { Metadata } from 'next';
 import { ChevronDown, Home, Search, Sprout, Star, Users, Utensils } from 'lucide-react';
 import Link from 'next/link';
+import { CategoryPhotoStrip } from '../../../components/CategoryPhotoStrip';
 import {
   CustomerHeader,
   CustomerMeadowFooter,
@@ -265,6 +266,20 @@ export default async function PublicFarmsCatalogPage({
             </label>
           </div>
         </form>
+
+        <CategoryPhotoStrip
+          locale={locale}
+          categories={categories}
+          activeCategoryCode={sp.categoryCode}
+          basePath={`/${locale}/farms`}
+          heading={locale === 'ta' ? 'பண்ணை வகை வாரியாகத் தேடுங்கள்' : 'Explore by Farm Style'}
+          subtitle={
+            locale === 'ta'
+              ? 'உங்கள் பயணத்திற்குப் பொருத்தமான பண்ணை வகையைத் தேர்ந்தெடுக்கவும்.'
+              : 'Browse verified Tamil Nadu farms by experience and style.'
+          }
+          showAllOption
+        />
 
         {results.items.length === 0 ? (
           <div className="rounded-2xl border border-[#ece3d0] bg-[#faf5ea] p-10 text-center space-y-4">

@@ -1,7 +1,9 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { Prisma, PrismaClient } from '../../generated/prisma/client';
+import { join, sqltag } from '@prisma/client/runtime/client';
+import type { Prisma, PrismaClient } from '../../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { releaseGroupSlotsTx } from './group-slot-release.helper';
 
 export interface ExpiryFilter {
   bookingId?: string;
@@ -18,6 +20,8 @@ interface ExpiredBookingRow {
   farm_id: string;
   slot_date: Date;
   booking_code: string;
+  booking_type: string;
+  group_program_request_id: string | null;
 }
 
 @Injectable()
@@ -32,26 +36,26 @@ export class BookingExpiryService {
   ): Promise<number> {
     const now = new Date();
     const conditions: Prisma.Sql[] = [
-      Prisma.sql`"status" = 'PENDING_PAYMENT'::"BookingStatus"`,
-      Prisma.sql`"expires_at" IS NOT NULL`,
-      Prisma.sql`"expires_at" <= ${now}`,
+      sqltag`"status" = 'PENDING_PAYMENT'::"BookingStatus"`,
+      sqltag`"expires_at" IS NOT NULL`,
+      sqltag`"expires_at" <= ${now}`,
     ];
     if (filter.bookingId) {
-      conditions.push(Prisma.sql`"id" = ${filter.bookingId}::uuid`);
+      conditions.push(sqltag`"id" = ${filter.bookingId}::uuid`);
     }
     if (filter.farmId) {
-      conditions.push(Prisma.sql`"farm_id" = ${filter.farmId}::uuid`);
+      conditions.push(sqltag`"farm_id" = ${filter.farmId}::uuid`);
     }
     if (filter.slotDate) {
       const slotDateIso = filter.slotDate.toISOString().slice(0, 10);
-      conditions.push(Prisma.sql`"slot_date" = ${slotDateIso}::date`);
+      conditions.push(sqltag`"slot_date" = ${slotDateIso}::date`);
     }
     if (filter.customerUserId) {
-      conditions.push(Prisma.sql`"customer_user_id" = ${filter.customerUserId}::uuid`);
+      conditions.push(sqltag`"customer_user_id" = ${filter.customerUserId}::uuid`);
     }
 
-    const whereClause = Prisma.join(conditions, ' AND ');
-    const expiredRows = await tx.$queryRaw<ExpiredBookingRow[]>(Prisma.sql`
+    const whereClause = join(conditions, ' AND ');
+    const expiredRows = await tx.$queryRaw<ExpiredBookingRow[]>(sqltag`
       WITH target AS (
         SELECT "id"
         FROM "bookings"
@@ -73,7 +77,9 @@ export class BookingExpiryService {
         b."customer_user_id",
         b."farm_id",
         b."slot_date",
-        b."booking_code"
+        b."booking_code",
+        b."booking_type"::text AS "booking_type",
+        b."group_program_request_id"
     `);
 
     if (expiredRows.length === 0) {
@@ -90,8 +96,35 @@ export class BookingExpiryService {
     });
 
     const seatsBySlot = new Map<string, number>();
+    const groupRequestIdsToRelease = new Set<string>();
+    const standardExpiredIds = expiredRows
+      .filter((row) => !(row.booking_type === 'GROUP_QUOTED' && row.group_program_request_id))
+      .map((row) => row.id);
+    const bookingSlotsByBooking = new Map<string, string[]>();
+    if (standardExpiredIds.length > 0) {
+      const bsRows = await tx.bookingSlot.findMany({
+        where: { bookingId: { in: standardExpiredIds } },
+        select: { bookingId: true, slotId: true },
+      });
+      for (const bs of bsRows) {
+        const arr = bookingSlotsByBooking.get(bs.bookingId) ?? [];
+        arr.push(bs.slotId);
+        bookingSlotsByBooking.set(bs.bookingId, arr);
+      }
+    }
     for (const row of expiredRows) {
-      seatsBySlot.set(row.slot_id, (seatsBySlot.get(row.slot_id) ?? 0) + row.guest_count);
+      if (row.booking_type === 'GROUP_QUOTED' && row.group_program_request_id) {
+        groupRequestIdsToRelease.add(row.group_program_request_id);
+      } else {
+        const slotIds = bookingSlotsByBooking.get(row.id) ?? [row.slot_id];
+        for (const sid of slotIds) {
+          seatsBySlot.set(sid, (seatsBySlot.get(sid) ?? 0) + row.guest_count);
+        }
+      }
+    }
+
+    for (const groupRequestId of groupRequestIdsToRelease) {
+      await releaseGroupSlotsTx(tx, groupRequestId);
     }
 
     for (const [slotId, seatsToRelease] of seatsBySlot.entries()) {
@@ -139,21 +172,31 @@ export class BookingExpiryService {
         ...(filter.slotDate ? { slotDate: filter.slotDate } : {}),
         ...(filter.customerUserId ? { customerUserId: filter.customerUserId } : {}),
       },
-      include: { slot: true },
+      include: { slot: true, bookingSlots: { select: { slotId: true } } },
       orderBy: [{ slotDate: 'asc' }, { createdAt: 'asc' }],
       take: 200,
     });
     const now = Date.now();
     let expired = 0;
     for (const booking of candidates) {
-      const day = booking.slotDate.toISOString().slice(0, 10);
+      const day = (booking.endSlotDate ?? booking.slotDate).toISOString().slice(0, 10);
       const deadline = new Date(`${day}T${booking.slot.endTime}:00+05:30`).getTime() + graceHours * 60 * 60_000;
       if (now < deadline) continue;
       const claimed = await tx.booking.updateMany({ where: { id: booking.id, status: 'ARRIVAL_RESERVED' }, data: { status: 'EXPIRED' } });
       if (!claimed.count) continue;
       await tx.payment.updateMany({ where: { bookingId: booking.id, status: 'CREATED' }, data: { status: 'FAILED' } });
       await tx.qrVisitPass.updateMany({ where: { bookingId: booking.id, status: 'ISSUED' }, data: { status: 'REVOKED' } });
-      await tx.$executeRaw`UPDATE "availability_slots" SET "booked_seats" = GREATEST(0, "booked_seats" - ${booking.guestCount}), "status" = CASE WHEN "status" = 'FULL'::"SlotStatus" AND GREATEST(0, "booked_seats" - ${booking.guestCount}) < "total_capacity" THEN 'OPEN'::"SlotStatus" ELSE "status" END, "updated_at" = NOW() WHERE "id" = ${booking.slotId}::uuid`;
+      if (booking.bookingType === 'GROUP_QUOTED' && booking.groupProgramRequestId) {
+        await releaseGroupSlotsTx(tx, booking.groupProgramRequestId);
+      } else {
+        const slotIds =
+          booking.bookingSlots.length > 0
+            ? booking.bookingSlots.map((bs) => bs.slotId)
+            : [booking.slotId];
+        for (const sid of slotIds) {
+          await tx.$executeRaw`UPDATE "availability_slots" SET "booked_seats" = GREATEST(0, "booked_seats" - ${booking.guestCount}), "status" = CASE WHEN "status" = 'FULL'::"SlotStatus" AND GREATEST(0, "booked_seats" - ${booking.guestCount}) < "total_capacity" THEN 'OPEN'::"SlotStatus" ELSE "status" END, "updated_at" = NOW() WHERE "id" = ${sid}::uuid`;
+        }
+      }
       await tx.auditLog.create({ data: { actorRole: 'SYSTEM', action: 'ARRIVAL_RESERVATION_NO_SHOW_EXPIRED', targetType: 'Booking', targetId: booking.id, oldState: { status: 'ARRIVAL_RESERVED' }, newState: { status: 'EXPIRED', graceHours } } });
       expired += 1;
     }

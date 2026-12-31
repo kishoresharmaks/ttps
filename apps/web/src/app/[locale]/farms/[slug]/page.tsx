@@ -39,13 +39,12 @@ export async function generateMetadata({
     getTranslations(locale).web.subtitle
   ).slice(0, 158);
   const canonicalUrl = `${SITE_URL}/${locale}/farms/${slug}`;
-  const ogImage = farm.media[0]
-    ? resolvePublicMediaUrl(farm.media[0].url)
-    : `${SITE_URL}/images/hero-village.jpg`;
+  const ogImageUrl = `${SITE_URL}/api/og?type=farm&id=${encodeURIComponent(slug)}&locale=${locale}`;
 
   return {
     title,
     description,
+    robots: { index: true, follow: true },
     alternates: {
       canonical: canonicalUrl,
       languages: {
@@ -57,16 +56,25 @@ export async function generateMetadata({
     openGraph: {
       type: 'website',
       url: canonicalUrl,
+      siteName: 'TTPS — Thatha Thottam · Patti Samayal',
       locale: locale === 'ta' ? 'ta_IN' : 'en_IN',
       title,
       description,
-      images: [{ url: ogImage, alt: farmName }],
+      images: [
+        {
+          url: ogImageUrl,
+          secureUrl: ogImageUrl,
+          width: 1200,
+          height: 630,
+          alt: `${farmName} in ${districtName}`,
+        },
+      ],
     },
     twitter: {
       card: 'summary_large_image',
       title,
       description,
-      images: [ogImage],
+      images: [ogImageUrl],
     },
   };
 }

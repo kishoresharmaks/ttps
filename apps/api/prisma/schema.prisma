@@ -315,8 +315,22 @@ model User {
   groupProgramRequests    GroupProgramRequest[]       @relation("GroupRequestCustomer")
   customerTrips           CustomerTrip[]              @relation("CustomerTripOwner")
   loyaltyAccount          LoyaltyAccount?
-  settledCommissions      CommissionReceivable[]      @relation("CommissionSettlementActor")
-  commissionReceivables   CommissionReceivable[]
+  settledCommissions         CommissionReceivable[]      @relation("CommissionSettlementActor")
+  commissionReceivables      CommissionReceivable[]
+  districtDddpAssignments    DistrictDDDPAssignment[]    @relation("DistrictDddpUser")
+  createdDistrictDddpMaps    DistrictDDDPAssignment[]    @relation("DistrictDddpAssigner")
+  assignedFarmVerifications  FarmVerification[]          @relation("VerificationAssignedDddpUser")
+  dddpDecidedVerifications   FarmVerification[]          @relation("VerificationDddpDecider")
+  adminDecidedVerifications  FarmVerification[]          @relation("VerificationAdminDecider")
+  publishedVerifications     FarmVerification[]          @relation("VerificationPublisher")
+  farmInspections            FarmInspection[]            @relation("FarmInspectorUser")
+  inspectionEvidenceUploads  FarmInspectionEvidence[]    @relation("InspectionEvidenceUploader")
+  verificationHistoryEvents  FarmVerificationHistory[]   @relation("VerificationHistoryActor")
+  verificationRemarksWritten FarmVerificationRemarks[]   @relation("VerificationRemarkAuthor")
+  notifications              Notification[]              @relation("NotificationRecipient")
+  tokenWallet                TokenWallet?
+  tokenPurchases             TokenPurchase[]             @relation("FarmerTokenPurchases")
+  promotionCampaigns         PromotionCampaign[]         @relation("FarmerPromotionCampaigns")
 
   @@map("users")
 }
@@ -396,16 +410,22 @@ model District {
   nameEn    String        @map("name_en")
   nameTa    String        @map("name_ta")
   state     DistrictState @default(CLOSED)
+  stateName String        @default("Tamil Nadu") @map("state_name")
   createdAt DateTime      @default(now()) @map("created_at")
   updatedAt DateTime      @updatedAt @map("updated_at")
 
-  farms           Farm[]
-  staffScopes     StaffDistrictScope[]
-  dddpProfiles    DDDPProfile[]
-  dddpAssignments FarmDDDPAssignment[]
-  analyticsEvents AnalyticsEvent[]
+  farms                  Farm[]
+  staffScopes            StaffDistrictScope[]
+  dddpProfiles           DDDPProfile[]
+  dddpAssignments        FarmDDDPAssignment[]
+  districtDddpMaps       DistrictDDDPAssignment[]
+  farmVerifications      FarmVerification[]
+  promotionRateOverrides PromotionRateOverride[]
+  promotionCampaigns     PromotionCampaign[]
+  analyticsEvents        AnalyticsEvent[]
 
   @@index([state])
+  @@index([stateName])
   @@map("districts")
 }
 
@@ -528,6 +548,7 @@ model Farm {
   events                FarmEvent[]
   availabilitySlots     AvailabilitySlot[]
   bookings              Booking[]
+  bookingSlots          BookingSlot[]
   bookingReviews        BookingReview[]
   partnerEarnings       PartnerEarning[]
   governanceTickets     GovernanceTicket[]
@@ -535,6 +556,14 @@ model Farm {
   groupProgramSlots     GroupProgramSlot[]
   tripStops             CustomerTripStop[]
   commissionReceivables CommissionReceivable[]
+  verification          FarmVerification?
+  inspections           FarmInspection[]
+  inspectionEvidence    FarmInspectionEvidence[]
+  verificationHistory   FarmVerificationHistory[]
+  verificationRemarks   FarmVerificationRemarks[]
+  promotionCampaigns    PromotionCampaign[]
+  searchImpressions     SearchImpression[]
+  farmClicks            FarmClick[]
 
   @@unique([id, districtId])
   @@index([farmerUserId])
@@ -574,6 +603,7 @@ model FarmActivity {
   nameTa        String?  @map("name_ta")
   descriptionEn String?  @map("description_en")
   descriptionTa String?  @map("description_ta")
+  imageUrl      String?  @map("image_url")
   createdAt     DateTime @default(now()) @map("created_at")
 
   farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
@@ -680,8 +710,11 @@ model DDDPProfile {
 
   user        User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   district    District             @relation(fields: [districtId], references: [id], onDelete: Restrict)
-  assignments FarmDDDPAssignment[]
-  fieldNotes  DDDPFieldNote[]
+  assignments              FarmDDDPAssignment[]
+  fieldNotes               DDDPFieldNote[]
+  districtMappings         DistrictDDDPAssignment[]
+  assignedVerifications    FarmVerification[]       @relation("VerificationAssignedDddpProfile")
+  conductedInspections     FarmInspection[]         @relation("FarmInspectorProfile")
 
   @@unique([id, districtId])
   @@index([districtId, status])
@@ -954,6 +987,7 @@ model AvailabilitySlot {
   farm              Farm               @relation(fields: [farmId], references: [id], onDelete: Cascade)
   experience        Experience         @relation(fields: [experienceId], references: [id], onDelete: Cascade)
   bookings          Booking[]
+  bookingSlots      BookingSlot[]
   groupProgramSlots GroupProgramSlot[]
 
   @@index([farmId, slotDate, status])
@@ -970,6 +1004,8 @@ model Booking {
   experienceId             String        @map("experience_id") @db.Uuid
   slotId                   String        @map("slot_id") @db.Uuid
   slotDate                 DateTime      @map("slot_date") @db.Date
+  endSlotDate              DateTime?     @map("end_slot_date") @db.Date
+  daysCount                Int           @default(1) @map("days_count")
   guestCount               Int           @map("guest_count")
   unitPricePaise           Int           @map("unit_price_paise")
   subtotalPaise            Int           @map("subtotal_paise")
@@ -1005,6 +1041,7 @@ model Booking {
   farm                 Farm                  @relation(fields: [farmId], references: [id], onDelete: Restrict)
   experience           Experience            @relation(fields: [experienceId], references: [id], onDelete: Restrict)
   slot                 AvailabilitySlot      @relation(fields: [slotId], references: [id], onDelete: Restrict)
+  bookingSlots         BookingSlot[]
   qrPass               QrVisitPass?
   payments             Payment[]
   refunds              Refund[]
@@ -1023,6 +1060,24 @@ model Booking {
   @@index([status, expiresAt])
   @@index([groupProgramRequestId, status])
   @@map("bookings")
+}
+
+model BookingSlot {
+  id        String   @id @default(uuid()) @db.Uuid
+  bookingId String   @map("booking_id") @db.Uuid
+  slotId    String   @map("slot_id") @db.Uuid
+  farmId    String   @map("farm_id") @db.Uuid
+  slotDate  DateTime @map("slot_date") @db.Date
+  createdAt DateTime @default(now()) @map("created_at")
+
+  booking Booking          @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  slot    AvailabilitySlot @relation(fields: [slotId], references: [id], onDelete: Restrict)
+  farm    Farm             @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@unique([bookingId, slotId])
+  @@index([farmId, slotDate])
+  @@index([slotId])
+  @@map("booking_slots")
 }
 
 model QrVisitPass {
@@ -1120,6 +1175,9 @@ model BookingReview {
   customerUserId   String                 @map("customer_user_id") @db.Uuid
   rating           Int
   comment          String?
+  hostReply        String?                @map("host_reply")
+  hostRepliedAt    DateTime?              @map("host_replied_at")
+  hostRepliedById  String?                @map("host_replied_by_id") @db.Uuid
   moderationStatus ReviewModerationStatus @default(PUBLISHED) @map("moderation_status")
   moderatedById    String?                @map("moderated_by_id") @db.Uuid
   createdAt        DateTime               @default(now()) @map("created_at")
@@ -1351,6 +1409,7 @@ model ReferenceCatalogueItem {
   code      String
   labelEn   String            @map("label_en")
   labelTa   String?           @map("label_ta")
+  imageUrl  String?           @map("image_url")
   isActive  Boolean           @default(true) @map("is_active")
   sortOrder Int               @default(0) @map("sort_order")
   createdAt DateTime          @default(now()) @map("created_at")
@@ -1468,4 +1527,597 @@ model FarmEvent {
   @@index([status, eventDate])
   @@index([farmId, status])
   @@map("farm_events")
+}
+
+// ===========================================================================
+// DDDP Farm Inspection, Verification & Admin Approval Workflow
+// ===========================================================================
+
+enum FarmVerificationStatus {
+  DRAFT
+  PENDING_DDDP_VERIFICATION
+  UNASSIGNED_DDDP
+  INSPECTION_SCHEDULED
+  INSPECTION_IN_PROGRESS
+  DDDP_APPROVED_PENDING_ADMIN
+  DDDP_REJECTED
+  FARMER_CORRECTION_REQUIRED
+  ADMIN_CHANGES_REQUIRED
+  PENDING_REINSPECTION
+  APPROVED
+  ADMIN_REJECTED
+  PUBLISHED
+  INACTIVE
+}
+
+enum InspectionStatus {
+  DRAFT
+  SCHEDULED
+  IN_PROGRESS
+  SUBMITTED
+  AMENDED
+}
+
+enum InspectionCategory {
+  IDENTITY_BASIC
+  INFRASTRUCTURE
+  ENVIRONMENT_SURROUNDINGS
+  ACTIVITIES_EXPERIENCES
+  FACILITIES_AMENITIES
+}
+
+enum InspectionItemResult {
+  VERIFIED
+  PARTIALLY_VERIFIED
+  NOT_AVAILABLE
+  NOT_SATISFACTORY
+  NOT_APPLICABLE
+}
+
+enum InspectionOverallResult {
+  SATISFACTORY
+  SATISFACTORY_WITH_OBSERVATIONS
+  UNSATISFACTORY
+  REQUIRES_REINSPECTION
+}
+
+enum DddpVerificationAction {
+  APPROVE_RECOMMEND
+  REJECT_RECOMMEND
+  REQUEST_CORRECTIONS
+  RECOMMEND_REINSPECTION
+}
+
+enum AdminVerificationAction {
+  APPROVE
+  APPROVE_AND_PUBLISH
+  PUBLISH
+  REJECT
+  REQUEST_CHANGES
+  REQUIRE_REINSPECTION
+}
+
+enum VerificationRemarkKind {
+  DDDP_OBSERVATION
+  CORRECTION_ITEM
+  REJECTION_REASON
+  ADMIN_REVIEW_NOTE
+  ADMIN_CHANGE_REQUEST
+  FARMER_RESPONSE
+}
+
+enum DistrictDddpAssignmentStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ChecklistSourceEntityType {
+  SYSTEM
+  FACILITY
+  ACTIVITY
+  FOOD
+}
+
+model DistrictDDDPAssignment {
+  id            String                       @id @default(uuid()) @db.Uuid
+  stateName     String                       @default("Tamil Nadu") @map("state_name")
+  districtId    String                       @map("district_id") @db.Uuid
+  dddpProfileId String                       @map("dddp_profile_id") @db.Uuid
+  dddpUserId    String                       @map("dddp_user_id") @db.Uuid
+  status        DistrictDddpAssignmentStatus @default(ACTIVE)
+  effectiveFrom DateTime                     @default(now()) @map("effective_from")
+  effectiveTo   DateTime?                    @map("effective_to")
+  assignedById  String?                      @map("assigned_by_id") @db.Uuid
+  endReason     String?                      @map("end_reason")
+  createdAt     DateTime                     @default(now()) @map("created_at")
+  updatedAt     DateTime                     @updatedAt @map("updated_at")
+
+  district    District    @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  dddpProfile DDDPProfile @relation(fields: [dddpProfileId], references: [id], onDelete: Cascade)
+  dddpUser    User        @relation("DistrictDddpUser", fields: [dddpUserId], references: [id], onDelete: Cascade)
+  assignedBy  User?       @relation("DistrictDddpAssigner", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@index([districtId, status])
+  @@index([dddpProfileId, status])
+  @@index([dddpUserId, status])
+  @@index([stateName, districtId])
+  @@map("district_dddp_assignments")
+}
+
+model FarmVerification {
+  id                    String                  @id @default(uuid()) @db.Uuid
+  farmId                String                  @unique @map("farm_id") @db.Uuid
+  districtId            String                  @map("district_id") @db.Uuid
+  status                FarmVerificationStatus  @default(DRAFT)
+  assignedDddpProfileId String?                 @map("assigned_dddp_profile_id") @db.Uuid
+  assignedDddpUserId    String?                 @map("assigned_dddp_user_id") @db.Uuid
+  assignedAt            DateTime?               @map("assigned_at")
+  submittedAt           DateTime?               @map("submitted_at")
+  dddpDecision          DddpVerificationAction? @map("dddp_decision")
+  dddpDecidedAt         DateTime?               @map("dddp_decided_at")
+  dddpDecidedById       String?                 @map("dddp_decided_by_id") @db.Uuid
+  dddpRemarks           String?                 @map("dddp_remarks")
+  dddpRecommendations   String?                 @map("dddp_recommendations")
+  adminDecision         AdminVerificationAction? @map("admin_decision")
+  adminDecidedAt        DateTime?               @map("admin_decided_at")
+  adminDecidedById      String?                 @map("admin_decided_by_id") @db.Uuid
+  adminRemarks          String?                 @map("admin_remarks")
+  publishedAt           DateTime?               @map("published_at")
+  publishedById         String?                 @map("published_by_id") @db.Uuid
+  latestInspectionId    String?                 @map("latest_inspection_id") @db.Uuid
+  correctionCount       Int                     @default(0) @map("correction_count")
+  reinspectionCount     Int                     @default(0) @map("reinspection_count")
+  createdAt             DateTime                @default(now()) @map("created_at")
+  updatedAt             DateTime                @updatedAt @map("updated_at")
+
+  farm                Farm                      @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  district            District                  @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  assignedDddpProfile DDDPProfile?              @relation("VerificationAssignedDddpProfile", fields: [assignedDddpProfileId], references: [id], onDelete: SetNull)
+  assignedDddpUser    User?                     @relation("VerificationAssignedDddpUser", fields: [assignedDddpUserId], references: [id], onDelete: SetNull)
+  dddpDecidedBy       User?                     @relation("VerificationDddpDecider", fields: [dddpDecidedById], references: [id], onDelete: SetNull)
+  adminDecidedBy      User?                     @relation("VerificationAdminDecider", fields: [adminDecidedById], references: [id], onDelete: SetNull)
+  publishedBy         User?                     @relation("VerificationPublisher", fields: [publishedById], references: [id], onDelete: SetNull)
+  inspections         FarmInspection[]
+  history             FarmVerificationHistory[]
+  remarks             FarmVerificationRemarks[]
+
+  @@index([status])
+  @@index([districtId, status])
+  @@index([assignedDddpProfileId, status])
+  @@index([assignedDddpUserId, status])
+  @@map("farm_verifications")
+}
+
+model FarmInspection {
+  id                     String                   @id @default(uuid()) @db.Uuid
+  farmId                 String                   @map("farm_id") @db.Uuid
+  verificationId         String                   @map("verification_id") @db.Uuid
+  inspectorUserId        String                   @map("inspector_user_id") @db.Uuid
+  inspectorDddpProfileId String?                  @map("inspector_dddp_profile_id") @db.Uuid
+  status                 InspectionStatus         @default(DRAFT)
+  scheduledDate          DateTime?                @map("scheduled_date")
+  startedAt              DateTime?                @map("started_at")
+  inspectedAt            DateTime?                @map("inspected_at")
+  submittedAt            DateTime?                @map("submitted_at")
+  inspectionLatitude     Decimal?                 @map("inspection_latitude") @db.Decimal(9, 6)
+  inspectionLongitude    Decimal?                 @map("inspection_longitude") @db.Decimal(9, 6)
+  gpsAccuracyMeters      Decimal?                 @map("gps_accuracy_meters") @db.Decimal(8, 2)
+  gpsMatchesFarm         Boolean?                 @map("gps_matches_farm")
+  overallResult          InspectionOverallResult? @map("overall_result")
+  dddpAction             DddpVerificationAction?  @map("dddp_action")
+  inspectionNotes        String?                  @map("inspection_notes")
+  recommendations        String?
+  rejectionReason        String?                  @map("rejection_reason")
+  isLocked               Boolean                  @default(false) @map("is_locked")
+  amendmentOfId          String?                  @map("amendment_of_id") @db.Uuid
+  amendmentReason        String?                  @map("amendment_reason")
+  createdAt              DateTime                 @default(now()) @map("created_at")
+  updatedAt              DateTime                 @updatedAt @map("updated_at")
+
+  farm                 Farm                      @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  verification         FarmVerification          @relation(fields: [verificationId], references: [id], onDelete: Cascade)
+  inspectorUser        User                      @relation("FarmInspectorUser", fields: [inspectorUserId], references: [id], onDelete: Restrict)
+  inspectorDddpProfile DDDPProfile?              @relation("FarmInspectorProfile", fields: [inspectorDddpProfileId], references: [id], onDelete: SetNull)
+  amendmentOf          FarmInspection?           @relation("InspectionAmendment", fields: [amendmentOfId], references: [id], onDelete: SetNull)
+  amendments           FarmInspection[]          @relation("InspectionAmendment")
+  checklistItems       FarmInspectionChecklist[]
+  evidence             FarmInspectionEvidence[]
+
+  @@index([farmId, createdAt])
+  @@index([verificationId, status])
+  @@index([inspectorUserId, status])
+  @@map("farm_inspections")
+}
+
+model FarmInspectionChecklist {
+  id               String                    @id @default(uuid()) @db.Uuid
+  inspectionId     String                    @map("inspection_id") @db.Uuid
+  category         InspectionCategory
+  itemKey          String                    @map("item_key")
+  label            String
+  sourceEntityType ChecklistSourceEntityType @default(SYSTEM) @map("source_entity_type")
+  sourceEntityId   String?                   @map("source_entity_id") @db.Uuid
+  result           InspectionItemResult?
+  comments         String?
+  sortOrder        Int                       @default(0) @map("sort_order")
+  createdAt        DateTime                  @default(now()) @map("created_at")
+  updatedAt        DateTime                  @updatedAt @map("updated_at")
+
+  inspection FarmInspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+
+  @@unique([inspectionId, itemKey])
+  @@index([inspectionId, category, sortOrder])
+  @@map("farm_inspection_checklist")
+}
+
+model FarmInspectionEvidence {
+  id           String              @id @default(uuid()) @db.Uuid
+  inspectionId String              @map("inspection_id") @db.Uuid
+  farmId       String              @map("farm_id") @db.Uuid
+  uploadedById String              @map("uploaded_by_id") @db.Uuid
+  storageKey   String              @map("storage_key")
+  url          String
+  mimeType     String              @map("mime_type")
+  sizeBytes    Int                 @map("size_bytes")
+  caption      String?
+  category     InspectionCategory?
+  latitude     Decimal?            @db.Decimal(9, 6)
+  longitude    Decimal?            @db.Decimal(9, 6)
+  capturedAt   DateTime?           @map("captured_at")
+  createdAt    DateTime            @default(now()) @map("created_at")
+
+  inspection FarmInspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  farm       Farm           @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  uploadedBy User           @relation("InspectionEvidenceUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([inspectionId, createdAt])
+  @@index([farmId])
+  @@map("farm_inspection_evidence")
+}
+
+model FarmVerificationHistory {
+  id             String                  @id @default(uuid()) @db.Uuid
+  verificationId String                  @map("verification_id") @db.Uuid
+  farmId         String                  @map("farm_id") @db.Uuid
+  fromStatus     FarmVerificationStatus? @map("from_status")
+  toStatus       FarmVerificationStatus  @map("to_status")
+  actorUserId    String?                 @map("actor_user_id") @db.Uuid
+  actorRole      String                  @map("actor_role")
+  action         String
+  remarks        String?
+  metadata       Json?
+  createdAt      DateTime                @default(now()) @map("created_at")
+
+  verification FarmVerification @relation(fields: [verificationId], references: [id], onDelete: Cascade)
+  farm         Farm             @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  actorUser    User?            @relation("VerificationHistoryActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([verificationId, createdAt])
+  @@index([farmId, createdAt])
+  @@map("farm_verification_history")
+}
+
+model FarmVerificationRemarks {
+  id             String                 @id @default(uuid()) @db.Uuid
+  verificationId String                 @map("verification_id") @db.Uuid
+  farmId         String                 @map("farm_id") @db.Uuid
+  authorUserId   String                 @map("author_user_id") @db.Uuid
+  authorRole     String                 @map("author_role")
+  kind           VerificationRemarkKind
+  targetSection  String?                @map("target_section")
+  message        String
+  isResolved     Boolean                @default(false) @map("is_resolved")
+  resolvedAt     DateTime?              @map("resolved_at")
+  createdAt      DateTime               @default(now()) @map("created_at")
+
+  verification FarmVerification @relation(fields: [verificationId], references: [id], onDelete: Cascade)
+  farm         Farm             @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  authorUser   User             @relation("VerificationRemarkAuthor", fields: [authorUserId], references: [id], onDelete: Restrict)
+
+  @@index([verificationId, createdAt])
+  @@index([farmId, kind, isResolved])
+  @@map("farm_verification_remarks")
+}
+
+model Notification {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  eventType   String    @map("event_type")
+  title       String
+  body        String
+  targetType  String?   @map("target_type")
+  targetId    String?   @map("target_id")
+  actionUrl   String?   @map("action_url")
+  isRead      Boolean   @default(false) @map("is_read")
+  readAt      DateTime? @map("read_at")
+  metadata    Json?
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  user User @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+  @@map("notifications")
+}
+
+// ===========================================================================
+// Token Wallet, Farm Promotion & Discovery Ranking (Prepaid Non-Expiring)
+// ===========================================================================
+
+enum TokenLedgerType {
+  PURCHASE_CREDIT
+  CAMPAIGN_RESERVATION
+  CAMPAIGN_DAILY_SETTLEMENT
+  CAMPAIGN_REFUND
+  ADMIN_CREDIT
+  ADMIN_DEBIT
+  PAYMENT_REVERSAL
+}
+
+enum TokenLedgerDirection {
+  CREDIT
+  DEBIT
+}
+
+enum TokenPurchaseStatus {
+  CREATED
+  PAID
+  FAILED
+  REVERSED
+}
+
+enum TokenVerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum PromotionCampaignStatus {
+  SCHEDULED
+  ACTIVE
+  PAUSED
+  COMPLETED
+  CANCELLED
+  SUSPENDED
+}
+
+enum CampaignSpendStatus {
+  SETTLED
+  FAILED
+  REFUNDED
+}
+
+enum PlacementType {
+  SPONSORED
+  ORGANIC
+}
+
+model TokenPack {
+  id            String   @id @default(uuid()) @db.Uuid
+  name          String
+  description   String?
+  tokenQuantity Int      @map("token_quantity")
+  bonusTokens   Int      @default(0) @map("bonus_tokens")
+  priceInPaise  Int      @map("price_in_paise")
+  currency      String   @default("INR")
+  isActive      Boolean  @default(true) @map("is_active")
+  displayOrder  Int      @default(0) @map("display_order")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  purchases TokenPurchase[]
+
+  @@index([isActive, displayOrder])
+  @@map("token_packs")
+}
+
+model TokenWallet {
+  id                String   @id @default(uuid()) @db.Uuid
+  farmerId          String   @unique @map("farmer_id") @db.Uuid
+  availableBalance  Int      @default(0) @map("available_balance")
+  bonusBalance      Int      @default(0) @map("bonus_balance")
+  reservedBalance   Int      @default(0) @map("reserved_balance")
+  lifetimePurchased Int      @default(0) @map("lifetime_purchased")
+  lifetimeSpent     Int      @default(0) @map("lifetime_spent")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  farmer         User            @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  ledgerEntries  TokenLedger[]
+  campaignSpends CampaignSpend[]
+
+  @@map("token_wallets")
+}
+
+model TokenLedger {
+  id                   String               @id @default(uuid()) @db.Uuid
+  walletId             String               @map("wallet_id") @db.Uuid
+  transactionType      TokenLedgerType      @map("transaction_type")
+  direction            TokenLedgerDirection
+  amount               Int
+  availableBalanceAfter Int                 @map("available_balance_after")
+  reservedBalanceAfter  Int                 @map("reserved_balance_after")
+  referenceType        String               @map("reference_type")
+  referenceId          String               @map("reference_id")
+  idempotencyKey       String               @unique @map("idempotency_key")
+  description          String
+  createdBy            String?              @map("created_by") @db.Uuid
+  createdAt            DateTime             @default(now()) @map("created_at")
+
+  wallet TokenWallet @relation(fields: [walletId], references: [id], onDelete: Restrict)
+
+  @@index([walletId, createdAt])
+  @@index([referenceType, referenceId])
+  @@map("token_ledger")
+}
+
+model TokenPurchase {
+  id                 String                  @id @default(uuid()) @db.Uuid
+  farmerId           String                  @map("farmer_id") @db.Uuid
+  tokenPackId        String                  @map("token_pack_id") @db.Uuid
+  paymentProvider    PaymentProvider         @default(RAZORPAY) @map("payment_provider")
+  paymentOrderId     String?                 @unique @map("payment_order_id")
+  paymentReference   String?                 @unique @map("payment_reference")
+  idempotencyKey     String?                 @unique @map("idempotency_key")
+  amountInPaise      Int                     @map("amount_in_paise")
+  currency           String                  @default("INR")
+  tokensPurchased    Int                     @map("tokens_purchased")
+  bonusTokens        Int                     @default(0) @map("bonus_tokens")
+  paymentStatus      TokenPurchaseStatus     @default(CREATED) @map("payment_status")
+  verificationStatus TokenVerificationStatus @default(PENDING) @map("verification_status")
+  failureReason      String?                 @map("failure_reason")
+  paidAt             DateTime?               @map("paid_at")
+  createdAt          DateTime                @default(now()) @map("created_at")
+  updatedAt          DateTime                @updatedAt @map("updated_at")
+
+  farmer    User      @relation("FarmerTokenPurchases", fields: [farmerId], references: [id], onDelete: Restrict)
+  tokenPack TokenPack @relation(fields: [tokenPackId], references: [id], onDelete: Restrict)
+
+  @@index([farmerId, createdAt])
+  @@index([paymentStatus])
+  @@map("token_purchases")
+}
+
+model PromotionLevel {
+  id             String   @id @default(uuid()) @db.Uuid
+  code           String   @unique
+  name           String
+  description    String?
+  priority       Int
+  dailyTokenRate Int      @map("daily_token_rate")
+  isActive       Boolean  @default(true) @map("is_active")
+  displayOrder   Int      @default(0) @map("display_order")
+  configuration  Json?
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  rateOverrides PromotionRateOverride[]
+  campaigns     PromotionCampaign[]
+
+  @@index([isActive, priority])
+  @@map("promotion_levels")
+}
+
+model PromotionRateOverride {
+  id               String    @id @default(uuid()) @db.Uuid
+  promotionLevelId String    @map("promotion_level_id") @db.Uuid
+  districtId       String    @map("district_id") @db.Uuid
+  dailyTokenRate   Int       @map("daily_token_rate")
+  effectiveFrom    DateTime  @default(now()) @map("effective_from")
+  effectiveUntil   DateTime? @map("effective_until")
+  isActive         Boolean   @default(true) @map("is_active")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  promotionLevel PromotionLevel @relation(fields: [promotionLevelId], references: [id], onDelete: Cascade)
+  district       District       @relation(fields: [districtId], references: [id], onDelete: Cascade)
+
+  @@index([promotionLevelId, districtId, isActive])
+  @@map("promotion_rate_overrides")
+}
+
+model PromotionConfig {
+  id                  String   @id @default("default")
+  enabled             Boolean  @default(true)
+  maxSponsoredSlots   Int      @default(2) @map("max_sponsored_slots")
+  allowedDurations    Json     @map("allowed_durations")
+  maxDurationDays     Int      @default(30) @map("max_duration_days")
+  minQualityScore     Int      @default(0) @map("min_quality_score")
+  allowScheduledStart Boolean  @default(true) @map("allow_scheduled_start")
+  organicWeights      Json     @map("organic_weights")
+  updatedById         String?  @map("updated_by_id") @db.Uuid
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@map("promotion_configs")
+}
+
+model PromotionCampaign {
+  id                      String                  @id @default(uuid()) @db.Uuid
+  farmerId                String                  @map("farmer_id") @db.Uuid
+  farmId                  String                  @map("farm_id") @db.Uuid
+  promotionLevelId        String                  @map("promotion_level_id") @db.Uuid
+  targetDistrictId        String                  @map("target_district_id") @db.Uuid
+  durationDays            Int                     @map("duration_days")
+  dailyTokenRate          Int                     @map("daily_token_rate")
+  totalReservedTokens     Int                     @map("total_reserved_tokens")
+  totalSpentTokens        Int                     @default(0) @map("total_spent_tokens")
+  remainingReservedTokens Int                     @map("remaining_reserved_tokens")
+  status                  PromotionCampaignStatus @default(ACTIVE)
+  idempotencyKey          String?                 @unique @map("idempotency_key")
+  startsAt                DateTime                @map("starts_at")
+  endsAt                  DateTime                @map("ends_at")
+  activatedAt             DateTime?               @map("activated_at")
+  cancelledAt             DateTime?               @map("cancelled_at")
+  cancelReason            String?                 @map("cancel_reason")
+  lastServedAt            DateTime?               @map("last_served_at")
+  createdAt               DateTime                @default(now()) @map("created_at")
+  updatedAt               DateTime                @updatedAt @map("updated_at")
+
+  farmer            User               @relation("FarmerPromotionCampaigns", fields: [farmerId], references: [id], onDelete: Restrict)
+  farm              Farm               @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  promotionLevel    PromotionLevel     @relation(fields: [promotionLevelId], references: [id], onDelete: Restrict)
+  targetDistrict    District           @relation(fields: [targetDistrictId], references: [id], onDelete: Restrict)
+  spends            CampaignSpend[]
+  searchImpressions SearchImpression[]
+  farmClicks        FarmClick[]
+
+  @@index([status, targetDistrictId, startsAt, endsAt])
+  @@index([farmerId, status])
+  @@index([farmId, status])
+  @@map("promotion_campaigns")
+}
+
+model CampaignSpend {
+  id            String              @id @default(uuid()) @db.Uuid
+  campaignId    String              @map("campaign_id") @db.Uuid
+  walletId      String              @map("wallet_id") @db.Uuid
+  ledgerEntryId String?             @map("ledger_entry_id") @db.Uuid
+  periodIndex   Int                 @map("period_index")
+  periodStart   DateTime            @map("period_start")
+  periodEnd     DateTime            @map("period_end")
+  tokenAmount   Int                 @map("token_amount")
+  status        CampaignSpendStatus @default(SETTLED)
+  processedAt   DateTime            @default(now()) @map("processed_at")
+
+  campaign PromotionCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  wallet   TokenWallet       @relation(fields: [walletId], references: [id], onDelete: Restrict)
+
+  @@unique([campaignId, periodIndex])
+  @@index([campaignId, status])
+  @@map("campaign_spends")
+}
+
+model SearchImpression {
+  id              String        @id @default(uuid()) @db.Uuid
+  farmId          String        @map("farm_id") @db.Uuid
+  campaignId      String?       @map("campaign_id") @db.Uuid
+  searchSessionId String        @map("search_session_id")
+  districtId      String?       @map("district_id") @db.Uuid
+  placementType   PlacementType @map("placement_type")
+  position        Int
+  recordedAt      DateTime      @default(now()) @map("recorded_at")
+
+  farm     Farm               @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  campaign PromotionCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+
+  @@unique([searchSessionId, farmId, placementType])
+  @@index([campaignId, recordedAt])
+  @@index([farmId, recordedAt])
+  @@map("search_impressions")
+}
+
+model FarmClick {
+  id              String   @id @default(uuid()) @db.Uuid
+  farmId          String   @map("farm_id") @db.Uuid
+  campaignId      String?  @map("campaign_id") @db.Uuid
+  searchSessionId String?  @map("search_session_id")
+  clickSource     String   @default("SEARCH") @map("click_source")
+  recordedAt      DateTime @default(now()) @map("recorded_at")
+
+  farm     Farm               @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  campaign PromotionCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+
+  @@index([campaignId, recordedAt])
+  @@index([farmId, recordedAt])
+  @@map("farm_clicks")
 }
