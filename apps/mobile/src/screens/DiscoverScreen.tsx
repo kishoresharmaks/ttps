@@ -19,6 +19,7 @@ import {
   Text,
   TextInput,
   UIManager,
+  useWindowDimensions,
   View,
 } from 'react-native';
 
@@ -35,6 +36,8 @@ const PILL_SPRING_LAYOUT = {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FarmImage } from '../components/FarmImage';
 import {
+  ActivitiesDirectoryModal,
+  ActivityCard,
   DistrictPickerSheet,
   EventsDirectoryModal,
   type EventsDirectoryFilter,
@@ -246,6 +249,8 @@ export function DiscoverScreen({
   onOpenExplore,
 }: DiscoverScreenProps) {
   const insets = useSafeAreaInsets();
+  const { width: screenWidth } = useWindowDimensions();
+  const activityCardWidth = Math.max(136, Math.floor((screenWidth - 40 - 12) / 2));
   const [districts, setDistricts] = useState<MobileDistrictItem[]>([]);
   const [allFarms, setAllFarms] = useState<MobileFarmCardItem[]>([]);
   const [farms, setFarms] = useState<MobileFarmCardItem[]>([]);
@@ -264,6 +269,7 @@ export function DiscoverScreen({
   const [districtSheetOpen, setDistrictSheetOpen] = useState(false);
   const [eventsDirOpen, setEventsDirOpen] = useState(false);
   const [eventsDirFilter, setEventsDirFilter] = useState<EventsDirectoryFilter>('ALL');
+  const [activitiesDirOpen, setActivitiesDirOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -358,7 +364,9 @@ export function DiscoverScreen({
               limit: 40,
               ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
             }),
-            fetchMobileCatalogues().catch(() => [] as MobileCatalogueItem[]),
+            fetchMobileCatalogues(
+              selectedDistrictId ? { districtId: selectedDistrictId } : undefined,
+            ).catch(() => [] as MobileCatalogueItem[]),
           ]);
         setDistricts(districtList);
         setAllFarms(unfilteredFarms.items);
@@ -410,6 +418,41 @@ export function DiscoverScreen({
       ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
     });
   };
+
+  const homeActivities = useMemo(() => {
+    return [...activityTags]
+      .filter((a) => (typeof a.verifiedFarmCount === 'number' ? a.verifiedFarmCount > 0 : true))
+      .sort((a, b) => {
+        const diff = (b.verifiedFarmCount ?? 0) - (a.verifiedFarmCount ?? 0);
+        if (diff !== 0) return diff;
+        return a.sortOrder - b.sortOrder;
+      })
+      .slice(0, 6);
+  }, [activityTags]);
+
+  const handleOpenActivity = useCallback(
+    (act: MobileCatalogueItem) => {
+      const actLabel = pickBilingualText({ en: act.labelEn, ta: act.labelTa }, locale);
+      onOpenExplore({
+        activityId: act.id,
+        activityLabel: actLabel,
+        ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
+        ...(selectedCategoryCode ? { categoryCode: selectedCategoryCode } : {}),
+        ...(filterFarmStay ? { hasFarmStay: true } : {}),
+        ...(filterDining ? { hasDining: true } : {}),
+        ...(filterGroupVisit ? { groupVisitSuitable: true } : {}),
+      });
+    },
+    [
+      filterDining,
+      filterFarmStay,
+      filterGroupVisit,
+      locale,
+      onOpenExplore,
+      selectedCategoryCode,
+      selectedDistrictId,
+    ],
+  );
 
   const activeDistrictName = selectedDistrict
     ? pickBilingualText({ en: selectedDistrict.nameEn, ta: selectedDistrict.nameTa }, locale)
@@ -917,94 +960,68 @@ export function DiscoverScreen({
             )}
         </View>
 
-        {/* 6. Search by Activities (2-column 4:3 visual card grid) */}
-        {activityTags.length > 0 ? (
+        {/* 6. Explore Farm Activities (Vayal Organic Modernism 2-column grid) */}
+        {loading || homeActivities.length > 0 ? (
           <View style={styles.sectionBlock}>
-            <AirbnbSectionHeader
-              title={locale === 'ta' ? 'செயல்பாடுகள் வாரியாகத் தேடு' : 'Search by activities'}
-              subtitle={
-                locale === 'ta'
-                  ? 'உங்களுக்குப் பிடித்த பண்ணை அனுபவத்தைத் தேர்ந்தெடுக்கவும்'
-                  : 'Pick an activity to find verified farms offering it'
-              }
-              onSeeAll={() =>
-                onOpenExplore({
-                  ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
-                  ...(selectedCategoryCode ? { categoryCode: selectedCategoryCode } : {}),
-                  ...(filterFarmStay ? { hasFarmStay: true } : {}),
-                  ...(filterDining ? { hasDining: true } : {}),
-                  ...(filterGroupVisit ? { groupVisitSuitable: true } : {}),
-                })
-              }
-              accessibilityLabel="Explore all farm activities"
-            />
-            <View
-              style={{
-                flexDirection: 'row',
-                flexWrap: 'wrap',
-                paddingHorizontal: 16,
-                gap: 12,
-              }}
-            >
-              {activityTags.map((act) => {
-                const actLabel = pickBilingualText({ en: act.labelEn, ta: act.labelTa }, locale);
-                return (
-                  <SpringPressable
-                    key={act.id}
-                    onPress={() =>
-                      onOpenExplore({
-                        search: act.labelEn,
-                        ...(selectedDistrictId ? { districtId: selectedDistrictId } : {}),
-                      })
-                    }
-                    accessibilityRole="button"
-                    accessibilityLabel={`Search farms with ${actLabel}`}
-                    style={{ width: '48%' }}
-                  >
-                    <View
-                      style={{
-                        width: '100%',
-                        aspectRatio: 4 / 3,
-                        borderRadius: 16,
-                        overflow: 'hidden',
-                        borderWidth: 1,
-                        borderColor: HAIRLINE,
-                        backgroundColor: FOREST_SOFT,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      {act.imageUrl ? (
-                        <FarmImage
-                          url={act.imageUrl}
-                          fallbackTitle={actLabel}
-                          aspectRatio={4 / 3}
-                          borderRadius={15}
-                          style={styles.fillCard}
-                        />
-                      ) : (
-                        <AppIcon name="leaf" size={28} color={FOREST_GREEN} strokeWidth={1.8} />
-                      )}
-                    </View>
-                    <Text
-                      numberOfLines={2}
-                      style={{
-                        marginTop: 8,
-                        fontSize: 13.5,
-                        fontWeight: '700',
-                        color: TEXT_PRIMARY,
-                        lineHeight: 18,
-                      }}
-                    >
-                      {actLabel}
-                    </Text>
-                  </SpringPressable>
-                );
-              })}
+            <View style={styles.activitiesHeader}>
+              <View style={styles.activitiesHeaderLeft}>
+                <Text style={styles.activitiesTitle}>
+                  {locale === 'ta' ? 'பண்ணை செயல்பாடுகளை ஆராயுங்கள்' : 'Explore farm activities'}
+                </Text>
+                <Text style={styles.activitiesSubtitle}>
+                  {locale === 'ta'
+                    ? 'சரிபார்க்கப்பட்ட பண்ணைகளில் உண்மையான அனுபவங்கள்.'
+                    : 'Discover authentic experiences across verified farms.'}
+                </Text>
+              </View>
+              <SpringPressable
+                onPress={() => setActivitiesDirOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="View all farm activities"
+                style={styles.viewAllPillBtn}
+              >
+                <Text style={styles.viewAllPillText}>
+                  {locale === 'ta' ? 'அனைத்தும்' : 'View All'}
+                </Text>
+                <AppIcon name="arrow-right" size={14} color={FOREST_GREEN} strokeWidth={2.4} />
+              </SpringPressable>
             </View>
+
+            {loading ? (
+              <View style={styles.activitiesGrid}>
+                {[0, 1, 2, 3, 4, 5].map((idx) => (
+                  <View
+                    key={`act-skel-${idx}`}
+                    style={[styles.activitySkeleton, { width: activityCardWidth }]}
+                  />
+                ))}
+              </View>
+            ) : (
+              <View style={styles.activitiesGrid}>
+                {homeActivities.map((act) => (
+                  <ActivityCard
+                    key={act.id}
+                    activity={act}
+                    locale={locale}
+                    onPress={handleOpenActivity}
+                    style={{ width: activityCardWidth }}
+                  />
+                ))}
+              </View>
+            )}
           </View>
         ) : null}
       </ScrollView>
+
+      <ActivitiesDirectoryModal
+        open={activitiesDirOpen}
+        locale={locale}
+        activities={activityTags}
+        loading={loading}
+        districtLabel={activeDistrictName}
+        onSelectActivity={handleOpenActivity}
+        onClose={() => setActivitiesDirOpen(false)}
+      />
 
       <DistrictPickerSheet
         open={districtSheetOpen}
@@ -1516,6 +1533,56 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     fontSize: 13,
     color: TEXT_SECONDARY,
+  },
+  activitiesHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    gap: 12,
+  },
+  activitiesHeaderLeft: {
+    flex: 1,
+    gap: 3,
+  },
+  activitiesTitle: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: TEXT_PRIMARY,
+    letterSpacing: -0.4,
+  },
+  activitiesSubtitle: {
+    fontSize: 14,
+    lineHeight: 19,
+    color: TEXT_SECONDARY,
+  },
+  viewAllPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderWidth: 1.5,
+    borderColor: FOREST_GREEN,
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    backgroundColor: 'transparent',
+    marginTop: 2,
+  },
+  viewAllPillText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: FOREST_GREEN,
+  },
+  activitiesGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingHorizontal: 20,
+    gap: 12,
+  },
+  activitySkeleton: {
+    aspectRatio: 1.25,
+    borderRadius: 22,
+    backgroundColor: '#EDE8DC',
   },
   modalBackdrop: {
     flex: 1,

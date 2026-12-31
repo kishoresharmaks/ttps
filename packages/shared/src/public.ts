@@ -16,6 +16,8 @@ export const publicFarmsQuerySchema = z.object({
   districtId: z.string().uuid().optional(),
   districtCode: z.string().trim().max(64).optional(),
   categoryCode: z.string().trim().max(64).optional(),
+  activityId: z.string().uuid().optional(),
+  activityCode: z.string().trim().max(64).optional(),
   search: z.string().trim().max(120).optional(),
   city: z.string().trim().max(100).optional(),
   hasDining: z.coerce.boolean().optional(),
@@ -23,6 +25,10 @@ export const publicFarmsQuerySchema = z.object({
   groupVisitSuitable: z.coerce.boolean().optional(),
   sort: z.enum(['newest', 'top_rated']).optional(),
   ...cursorPaginationQueryFields(18, 50),
+});
+
+export const publicCataloguesQuerySchema = z.object({
+  districtId: z.string().uuid().optional(),
 });
 
 export const farmerReviewReplySchema = z.object({
@@ -104,6 +110,7 @@ export const adminAnalyticsQuerySchema = z
   });
 
 export type PublicFarmsQuery = z.infer<typeof publicFarmsQuerySchema>;
+export type PublicCataloguesQuery = z.infer<typeof publicCataloguesQuerySchema>;
 export type FarmerReviewReplyRequest = z.infer<typeof farmerReviewReplySchema>;
 export type FarmerReviewModerationRequest = z.infer<typeof farmerReviewModerationSchema>;
 export type PublicReviewsQuery = z.infer<typeof publicReviewsQuerySchema>;

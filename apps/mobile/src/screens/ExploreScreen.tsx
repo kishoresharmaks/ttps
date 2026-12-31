@@ -46,6 +46,8 @@ import { colors, radius, shadows, spacing } from '../theme';
 export interface ExploreInitialParams {
   districtId?: string;
   categoryCode?: string;
+  activityId?: string;
+  activityLabel?: string;
   search?: string;
   hasDining?: boolean;
   hasFarmStay?: boolean;
@@ -232,6 +234,8 @@ export function ExploreScreen({ locale, initialParams, onOpenFarm }: ExploreScre
   const [debouncedSearch, setDebouncedSearch] = useState(initialParams?.search ?? '');
   const [districtId, setDistrictId] = useState(initialParams?.districtId ?? '');
   const [categoryCode, setCategoryCode] = useState(initialParams?.categoryCode ?? '');
+  const [activityId, setActivityId] = useState(initialParams?.activityId ?? '');
+  const [activityLabel, setActivityLabel] = useState(initialParams?.activityLabel ?? '');
   const [hasDining, setHasDining] = useState(initialParams?.hasDining ?? false);
   const [hasFarmStay, setHasFarmStay] = useState(initialParams?.hasFarmStay ?? false);
   const [groupVisitSuitable, setGroupVisitSuitable] = useState(
@@ -268,6 +272,8 @@ export function ExploreScreen({ locale, initialParams, onOpenFarm }: ExploreScre
     setDebouncedSearch(nextSearch);
     setDistrictId(initialParams.districtId ?? '');
     setCategoryCode(initialParams.categoryCode ?? '');
+    setActivityId(initialParams.activityId ?? '');
+    setActivityLabel(initialParams.activityLabel ?? '');
     setHasDining(Boolean(initialParams.hasDining));
     setHasFarmStay(Boolean(initialParams.hasFarmStay));
     setGroupVisitSuitable(Boolean(initialParams.groupVisitSuitable));
@@ -317,6 +323,7 @@ export function ExploreScreen({ locale, initialParams, onOpenFarm }: ExploreScre
             search: debouncedSearch || undefined,
             districtId: districtId || undefined,
             categoryCode: categoryCode || undefined,
+            activityId: activityId || undefined,
             hasDining: hasDining || undefined,
             hasFarmStay: stayOrGroup ? undefined : hasFarmStay || undefined,
             groupVisitSuitable: stayOrGroup ? undefined : groupVisitSuitable || undefined,
@@ -363,6 +370,7 @@ export function ExploreScreen({ locale, initialParams, onOpenFarm }: ExploreScre
       debouncedSearch,
       districtId,
       categoryCode,
+      activityId,
       hasDining,
       hasFarmStay,
       groupVisitSuitable,
@@ -388,6 +396,7 @@ export function ExploreScreen({ locale, initialParams, onOpenFarm }: ExploreScre
   const activeFilterCount =
     (districtId ? 1 : 0) +
     (categoryCode ? 1 : 0) +
+    (activityId ? 1 : 0) +
     (hasDining ? 1 : 0) +
     (hasFarmStay ? 1 : 0) +
     (groupVisitSuitable ? 1 : 0) +
@@ -399,6 +408,8 @@ export function ExploreScreen({ locale, initialParams, onOpenFarm }: ExploreScre
     setDebouncedSearch('');
     setDistrictId('');
     setCategoryCode('');
+    setActivityId('');
+    setActivityLabel('');
     setHasDining(false);
     setHasFarmStay(false);
     setGroupVisitSuitable(false);
@@ -508,6 +519,23 @@ export function ExploreScreen({ locale, initialParams, onOpenFarm }: ExploreScre
               <AppText variant="caption" color="terracottaAccent">
                 {locale === 'ta' ? 'அழி' : 'Clear filters'}
               </AppText>
+            </Pressable>
+          ) : null}
+          {activityId ? (
+            <Pressable
+              onPress={() => {
+                setActivityId('');
+                setActivityLabel('');
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`Remove activity filter ${activityLabel || 'Activity'}`}
+              style={[styles.chipPill, styles.chipPillActive]}
+            >
+              <AppIcon name="leaf" size={13} color={colors.warmAlabaster} strokeWidth={2.3} />
+              <AppText variant="caption" color="textOnPrimary">
+                {activityLabel || (locale === 'ta' ? 'செயல்பாடு' : 'Activity')}
+              </AppText>
+              <AppIcon name="x" size={13} color={colors.warmAlabaster} strokeWidth={2.4} />
             </Pressable>
           ) : null}
           <Pressable

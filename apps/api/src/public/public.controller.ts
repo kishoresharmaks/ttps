@@ -5,6 +5,8 @@ import {
   AdminAnalyticsQuery,
   adminAnalyticsQuerySchema,
   isAnalyticsDateRangeWithinLimit,
+  PublicCataloguesQuery,
+  publicCataloguesQuerySchema,
   PublicFarmsQuery,
   publicFarmsQuerySchema,
   RecordPublicAnalyticsEventRequest,
@@ -95,9 +97,11 @@ export class PublicController {
 
   @Public()
   @Get('catalogues')
-  @ApiOperation({ summary: 'List active bilingual reference catalogue presets' })
-  listCatalogues() {
-    return this.publicService.listActiveCatalogues();
+  @ApiOperation({ summary: 'List active bilingual reference catalogue presets with activity farm counts' })
+  listCatalogues(
+    @Query(new ZodValidationPipe(publicCataloguesQuerySchema)) query: PublicCataloguesQuery
+  ) {
+    return this.publicService.listActiveCatalogues(query?.districtId);
   }
 
   @Public()

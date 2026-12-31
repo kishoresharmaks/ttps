@@ -38,6 +38,30 @@ export class PublicService {
     if (query.categoryCode) {
       andFilters.push({ categoryCode: query.categoryCode });
     }
+    if (query.activityId || query.activityCode) {
+      const tag = await prisma.referenceCatalogueItem.findFirst({
+        where: {
+          category: 'ACTIVITY_TAG',
+          isActive: true,
+          ...(query.activityId ? { id: query.activityId } : { code: query.activityCode }),
+        },
+        select: { labelEn: true, labelTa: true },
+      });
+      if (!tag) {
+        andFilters.push({ id: '00000000-0000-0000-0000-000000000000' });
+      } else {
+        andFilters.push({
+          activities: {
+            some: {
+              OR: [
+                { nameEn: { equals: tag.labelEn, mode: 'insensitive' } },
+                ...(tag.labelTa ? [{ nameTa: { equals: tag.labelTa, mode: 'insensitive' as const } }] : []),
+              ],
+            },
+          },
+        });
+      }
+    }
     if (query.city) {
       andFilters.push({ city: { contains: query.city, mode: 'insensitive' } });
     }
@@ -587,11 +611,44 @@ export class PublicService {
     };
   }
 
-  async listActiveCatalogues() {
+  async listActiveCatalogues(districtId?: string) {
     const prisma = this.requireDb();
-    return prisma.referenceCatalogueItem.findMany({
+    const items = await prisma.referenceCatalogueItem.findMany({
       where: { isActive: true },
       orderBy: [{ category: 'asc' }, { sortOrder: 'asc' }, { labelEn: 'asc' }],
+    });
+
+    const activityItems = items.filter((item) => item.category === 'ACTIVITY_TAG');
+    if (activityItems.length === 0) {
+      return items;
+    }
+
+    const districtClause = districtId
+      ? Prisma.sql`AND f.district_id = ${districtId}::uuid`
+      : Prisma.empty;
+    const rows = await prisma.$queryRaw<Array<{ label_key: string; farm_count: number }>>(
+      Prisma.sql`
+        SELECT LOWER(TRIM(fa.name_en)) AS label_key, COUNT(DISTINCT f.id)::int AS farm_count
+        FROM farm_activities fa
+        JOIN farms f ON f.id = fa.farm_id
+        JOIN districts d ON d.id = f.district_id
+        WHERE f.status = 'PUBLISHED' AND d.state = 'LIVE'
+        ${districtClause}
+        GROUP BY LOWER(TRIM(fa.name_en))
+      `,
+    );
+    const countByLabel = new Map<string, number>();
+    for (const row of rows) {
+      countByLabel.set(row.label_key, Number(row.farm_count) || 0);
+    }
+
+    return items.map((item) => {
+      if (item.category !== 'ACTIVITY_TAG') return item;
+      const key = item.labelEn.trim().toLowerCase();
+      return {
+        ...item,
+        verifiedFarmCount: countByLabel.get(key) ?? 0,
+      };
     });
   }
 

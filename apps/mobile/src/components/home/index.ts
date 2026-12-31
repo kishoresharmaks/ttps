@@ -1,3 +1,16 @@
+export {
+  ACTIVITY_GROUP_CHIPS,
+  ActivityCard,
+  formatVerifiedFarmCount,
+  getActivityGroup,
+  getActivityIconName,
+  type ActivityCardProps,
+  type ActivityGroup,
+} from './ActivityCard';
+export {
+  ActivitiesDirectoryModal,
+  type ActivitiesDirectoryModalProps,
+} from './ActivitiesDirectoryModal';
 export { DistrictPickerSheet, type DistrictPickerSheetProps } from './DistrictPickerSheet';
 export {
   EventsDirectoryModal,

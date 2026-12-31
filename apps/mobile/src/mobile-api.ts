@@ -28,6 +28,7 @@ export interface MobileCatalogueItem {
   labelTa: string;
   imageUrl?: string | null;
   sortOrder: number;
+  verifiedFarmCount?: number;
 }
 
 export interface MobileCursorPagination {
@@ -152,6 +153,8 @@ export interface PublicFarmsFilterParams {
   search?: string;
   districtId?: string;
   categoryCode?: string;
+  activityId?: string;
+  activityCode?: string;
   city?: string;
   hasDining?: boolean;
   hasFarmStay?: boolean;
@@ -166,6 +169,8 @@ export function buildPublicFarmsQueryString(filters: PublicFarmsFilterParams): s
   if (filters.search?.trim()) params.set('search', filters.search.trim());
   if (filters.districtId) params.set('districtId', filters.districtId);
   if (filters.categoryCode) params.set('categoryCode', filters.categoryCode);
+  if (filters.activityId) params.set('activityId', filters.activityId);
+  if (filters.activityCode) params.set('activityCode', filters.activityCode);
   if (filters.city?.trim()) params.set('city', filters.city.trim());
   if (filters.hasDining) params.set('hasDining', 'true');
   if (filters.hasFarmStay) params.set('hasFarmStay', 'true');
@@ -212,8 +217,13 @@ export async function fetchMobileDistricts(): Promise<MobileDistrictItem[]> {
   return (await res.json()) as MobileDistrictItem[];
 }
 
-export async function fetchMobileCatalogues(): Promise<MobileCatalogueItem[]> {
-  const res = await fetch(`${getMobileApiBaseUrl()}/public/catalogues`);
+export async function fetchMobileCatalogues(params?: {
+  districtId?: string;
+}): Promise<MobileCatalogueItem[]> {
+  const sp = new URLSearchParams();
+  if (params?.districtId) sp.set('districtId', params.districtId);
+  const qs = sp.toString();
+  const res = await fetch(`${getMobileApiBaseUrl()}/public/catalogues${qs ? `?${qs}` : ''}`);
   if (!res.ok) throw new Error('Unable to load farm categories');
   return (await res.json()) as MobileCatalogueItem[];
 }
