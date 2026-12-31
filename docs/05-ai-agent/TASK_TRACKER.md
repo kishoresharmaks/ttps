@@ -24,6 +24,8 @@ Use `[ ]` not started, `[-]` in progress, `[x]` completed, `[!]` blocked. Do not
 - [x] Analytics event instrumentation and reporting. (`F-401`, `/admin/analytics`, `/farmer/farms/analytics`)
 
 ## Quality and release
+- [x] Git release `f74b81b` activated for API/web/portal on VPS; HTTPS health checks passed and PM2 restart counters remained zero after cutover. Interim API runs with payment sandbox disabled until live credentials are set. Checked: 2026-12-31.
+- [ ] After live Razorpay/Brevo credentials are configured, switch API to validated production mode and run provider callback/payment/email smoke tests.
 - [x] Staged source bundle on `indihub-vps` at `/var/www/ttps/releases/20261231`; SHA-256 verified and API/web/portal builds passed with public production URLs. Running PM2 services were not switched (2026-12-31).
 - [!] Production cutover blocked: live API environment still uses `NODE_ENV=development`, payment sandbox, and placeholder Razorpay/Brevo keys. Configure live providers and run migration/backup/smoke gates first.
 - [x] Read-only migration status against `ttps_prod` from staged Prisma config: 25 migrations found; database schema up to date (2026-12-31). No migration applied.

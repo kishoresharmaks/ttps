@@ -19,7 +19,7 @@ async function bootstrap(): Promise<void> {
   app.use((req: Request, res: Response, next: NextFunction) => {
     const reqPath = req.path || req.url || '';
     const isMediaRoute = reqPath.startsWith('/media/files');
-    const isDocsRoute = !isProd && reqPath.startsWith('/docs');
+    const isDocsRoute = !isProd && process.env['ENABLE_API_DOCS'] === 'true' && reqPath.startsWith('/docs');
     const isPublicRead =
       req.method === 'GET' &&
       (isMediaRoute || reqPath.startsWith('/public/') || reqPath === '/districts');
@@ -73,7 +73,7 @@ async function bootstrap(): Promise<void> {
     ],
   });
 
-  if (env.NODE_ENV !== 'production') {
+  if (env.NODE_ENV !== 'production' && process.env['ENABLE_API_DOCS'] === 'true') {
     const swaggerConfig = new DocumentBuilder()
       .setTitle(`${TTPS_PLATFORM.shortName} API`)
       .setDescription(`${TTPS_PLATFORM.fullName} central backend API`)

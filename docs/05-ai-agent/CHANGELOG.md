@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-31 — Local production readiness repairs
+- Made API Swagger documentation opt-in via `ENABLE_API_DOCS=true` so an interim development-mode deployment does not publish `/docs`.
 - Corrected Prisma CLI environment discovery to read `apps/api/.env` before the workspace root file, matching the VPS deployment layout.
 - Corrected Prisma 7 runtime helper imports in booking, finance, governance, and wallet paths.
 - Enforced production API configuration checks for database, MFA key, HTTPS public URLs, and CORS origins.

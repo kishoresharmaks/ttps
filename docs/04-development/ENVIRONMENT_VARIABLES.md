@@ -13,6 +13,7 @@ For each variable document:
 - Safe example using placeholders only.
 
 Rules:
+- API Swagger documentation is disabled unless `ENABLE_API_DOCS=true` is set in a non-production environment. Keep this unset on public servers.
 - Production API startup requires `DATABASE_URL`, a dedicated `MFA_ENCRYPTION_KEY` of at least 32 characters, public HTTPS web/portal URLs, and exact HTTPS `CORS_ORIGINS` entries.
 - Commit `.env.example` with placeholders, not real values.
 - Keep production secrets in an approved secret manager/environment.

@@ -1,6 +1,7 @@
 # Known Issues and Verification Register
 
 ## Production readiness checkpoint (2026-12-31)
+- [x] During interim deployment with development API mode, public `/docs` was reachable. Swagger now requires explicit `ENABLE_API_DOCS=true`; default is closed. Owner: Engineering. Checked: 2026-12-31.
 - [x] PM2's 631 API restarts came from historical startup failures: a missing `dist/src/main.js`, followed by a production/sandbox payment flag conflict. The entry point now exists, `/health` returns 200, and the API error log has not changed since 2026-12-30 17:54 server time. Checked: 2026-12-31. Do not interpret the cumulative restart counter as ongoing crashes.
 - [x] Prisma CLI previously read only the workspace root `.env`, so server `prisma migrate status` saw an empty database URL. Updated it to use `apps/api/.env` first. Activation still awaits migration rehearsal and live credentials.
 - [x] Staged Prisma CLI read-only check found 25 migrations and reported `Database schema is up to date` against `ttps_prod` on 2026-12-31. No DB changes were made.
