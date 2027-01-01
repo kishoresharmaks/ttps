@@ -1,5 +1,4 @@
 import { SupportedLocale, getTranslations } from '@ttps/shared';
-import { Sprout } from 'lucide-react';
 import Link from 'next/link';
 
 export function WebFooter({ locale }: { locale: SupportedLocale }) {
@@ -10,8 +9,15 @@ export function WebFooter({ locale }: { locale: SupportedLocale }) {
     <footer className="border-t border-white/10 bg-[#25342B] text-[#F5F1E7]">
       <div className="mx-auto flex max-w-7xl flex-col gap-5 px-6 py-9 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-2 text-sm font-semibold text-white">
-            <Sprout className="h-4 w-4 text-[#D7A85B]" strokeWidth={1.75} />
+          <div className="inline-flex items-center gap-2.5 text-sm font-semibold text-white">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo.png"
+              alt="Thatha Thottam Patti Samayal"
+              width={28}
+              height={28}
+              className="h-7 w-7 shrink-0 object-contain"
+            />
             <span>{t.common.brandFull}</span>
           </div>
           <p className="text-xs text-[#F5F1E7]/70">{t.web.landing.promiseLine}</p>

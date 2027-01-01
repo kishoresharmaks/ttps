@@ -145,9 +145,14 @@ export function WebHeader({ locale, variant = 'solid', onOpenAbout }: WebHeaderP
           href={`/${locale}`}
           className="group flex shrink-0 items-center gap-2.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D7A85B]"
         >
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#D7A85B]/45 bg-[#244B35] text-[#D7A85B] shadow-sm transition-transform duration-200 group-hover:scale-105">
-            <Home className="h-4 w-4" strokeWidth={1.75} />
-          </span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/logo.png"
+            alt="Thatha Thottam Patti Samayal"
+            width={40}
+            height={40}
+            className="h-10 w-10 shrink-0 object-contain drop-shadow-sm transition-transform duration-200 group-hover:scale-105"
+          />
           <span className="flex flex-col leading-tight">
             <span className="text-base font-bold tracking-tight text-white">
               {t.common.brandShort}

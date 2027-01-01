@@ -2,6 +2,7 @@ import { SupportedLocale } from '@ttps/shared';
 import { useRef, useState } from 'react';
 import {
   Animated,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -11,6 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppIcon, AppText } from '../../components/ui';
+import { APP_LOGO_SOURCE } from '../../lib/brand-assets';
 import { colors, radius, sizes, spacing } from '../../theme';
 import {
   AuthBlooms,
@@ -136,7 +138,7 @@ export function RegisterScreen({
         </Pressable>
 
         <View style={styles.brandBadge}>
-          <AppIcon name="leaf" size={24} color={colors.warmAlabaster} strokeWidth={2.2} />
+          <Image source={APP_LOGO_SOURCE} style={styles.brandLogoImg} resizeMode="contain" />
         </View>
 
         <View style={styles.heading}>
@@ -303,12 +305,15 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xs,
   },
   brandBadge: {
-    width: 52,
-    height: 52,
-    borderRadius: 16,
-    backgroundColor: colors.deepHarvestGreen,
+    width: 64,
+    height: 64,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  brandLogoImg: {
+    width: 64,
+    height: 64,
   },
   heading: {
     marginTop: spacing.md,

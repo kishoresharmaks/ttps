@@ -2,6 +2,7 @@ import { SUPPORTED_LOCALES, SupportedLocale, getTranslations } from '@ttps/share
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { resolveMobileMediaUrl } from '../../mobile-api';
+import { APP_LOGO_SOURCE } from '../../lib/brand-assets';
 import { colors, radius, shadows, sizes, spacing } from '../../theme';
 import { AppIcon, AppText } from '../ui';
 import { HOME_COPY } from './home-helpers';
@@ -53,7 +54,7 @@ export function HomeHeroSection({
       <View style={styles.inner}>
         <View style={styles.topRow}>
           <View style={styles.brandPill}>
-            <AppIcon name="leaf" size={14} color={colors.warmAlabaster} strokeWidth={2.2} />
+            <Image source={APP_LOGO_SOURCE} style={styles.brandLogoImg} resizeMode="contain" />
             <AppText variant="caption" color="textOnPrimary" numberOfLines={1}>
               {copy.heroBrand}
             </AppText>
@@ -181,13 +182,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 6,
+    paddingLeft: 4,
+    paddingRight: spacing.sm,
+    paddingVertical: 4,
     borderRadius: radius.pill,
     backgroundColor: 'rgba(250, 249, 246, 0.16)',
     borderWidth: 1,
     borderColor: 'rgba(250, 249, 246, 0.25)',
     minHeight: 34,
+  },
+  brandLogoImg: {
+    width: 24,
+    height: 24,
   },
   langGroup: {
     flexDirection: 'row',

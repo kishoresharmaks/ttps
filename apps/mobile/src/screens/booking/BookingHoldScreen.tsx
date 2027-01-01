@@ -4,6 +4,7 @@ import {
   Animated,
   AppState,
   Easing,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -22,6 +23,7 @@ import {
 } from '../../components/ui';
 import { canCancelBooking, canReviewBooking, hasRefundRecord } from '../../lib/booking-lifecycle';
 import { clearActiveHoldContext, saveActiveHoldContext } from '../../lib/booking-recovery';
+import { APP_ICON_SOURCE } from '../../lib/brand-assets';
 import { canShowViewGatePassButton } from '../../lib/qr-pass';
 import { PaymentFlowOutcome, executeNativeRazorpayPaymentFlow } from '../../lib/razorpay-flow';
 import {
@@ -430,7 +432,11 @@ export function BookingHoldScreen({
               </Svg>
               <View style={styles.bandTop}>
                 <View style={styles.brandMark}>
-                  <AppIcon name="leaf" size={16} color={colors.deepHarvestGreen} strokeWidth={2.2} />
+                  <Image
+                    source={APP_ICON_SOURCE}
+                    style={styles.brandIconImg}
+                    resizeMode="cover"
+                  />
                 </View>
                 <AppText variant="label" color="textOnPrimary" style={styles.flexOne}>
                   TTPS Reservation
@@ -738,12 +744,18 @@ const styles = StyleSheet.create({
   bandRings: { position: 'absolute', top: 0, right: 0 },
   bandTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginBottom: 6 },
   brandMark: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     backgroundColor: colors.warmAlabaster,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  brandIconImg: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
   },
   bandTitle: { lineHeight: 24 },
   ticketFields: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm },

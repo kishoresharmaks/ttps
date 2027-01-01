@@ -17,7 +17,7 @@ interface PortalNotificationItem {
 
 const POLL_INTERVAL_MS = 30_000;
 const DESKTOP_OPT_IN_KEY = 'ttps.portal.desktopNotifications';
-const ICON_URL = '/favicon.svg';
+const ICON_URL = '/logo.png';
 
 function formatRelativeTime(iso: string): string {
   const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));

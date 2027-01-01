@@ -2,6 +2,7 @@ import { SupportedLocale } from '@ttps/shared';
 import { useRef, useState, type ComponentRef } from 'react';
 import {
   Animated,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -12,6 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppIcon, AppText } from '../../components/ui';
+import { APP_LOGO_SOURCE } from '../../lib/brand-assets';
 import { colors, radius, sizes, spacing } from '../../theme';
 import {
   AuthBlooms,
@@ -105,7 +107,7 @@ export function LoginScreen({
         ]}
       >
         <View style={styles.brandBadge}>
-          <AppIcon name="leaf" size={26} color={colors.warmAlabaster} strokeWidth={2.2} />
+          <Image source={APP_LOGO_SOURCE} style={styles.brandLogoImg} resizeMode="contain" />
         </View>
 
         <View style={styles.heading}>
@@ -227,12 +229,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
   },
   brandBadge: {
-    width: 56,
-    height: 56,
-    borderRadius: 18,
-    backgroundColor: colors.deepHarvestGreen,
+    width: 68,
+    height: 68,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  brandLogoImg: {
+    width: 68,
+    height: 68,
   },
   heading: {
     marginTop: spacing.xl,

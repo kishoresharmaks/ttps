@@ -169,9 +169,14 @@ export function CustomerHeader({
             href={`/${locale}`}
             className="group flex shrink-0 items-center gap-2.5 transition-[transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#244B35]"
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#244B35] text-[#D7A85B] shadow-xs transition-transform duration-200 group-hover:scale-105">
-              <Sprout className="h-5 w-5" strokeWidth={2} />
-            </span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo.png"
+              alt="Thatha Thottam Patti Samayal"
+              width={38}
+              height={38}
+              className="h-[38px] w-[38px] shrink-0 object-contain transition-transform duration-200 group-hover:scale-105"
+            />
             <span className="flex items-baseline gap-1.5">
               <span className="text-lg font-extrabold tracking-tight text-[#244B35]">
                 {t.common.brandShort}
@@ -448,8 +453,15 @@ export function CustomerMeadowFooter({ locale }: { locale: SupportedLocale }) {
       <footer className="border-t border-[#ece3d0] bg-[#faf5ea] text-[#555555]">
         <div className="mx-auto max-w-7xl px-5 py-12 sm:px-8">
           <div className="mb-10 max-w-sm space-y-2">
-            <div className="inline-flex items-center gap-2 text-base font-extrabold text-[#244B35]">
-              <Sprout className="h-5 w-5" />
+            <div className="inline-flex items-center gap-2.5 text-base font-extrabold text-[#244B35]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/logo.png"
+                alt="Thatha Thottam Patti Samayal"
+                width={32}
+                height={32}
+                className="h-8 w-8 shrink-0 object-contain"
+              />
               <span>{t.common.brandFull}</span>
             </div>
             <p className="text-xs font-semibold text-[#c98a2e]">{hub.footerTagline}</p>

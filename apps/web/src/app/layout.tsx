@@ -38,7 +38,8 @@ export async function generateMetadata(): Promise<Metadata> {
   const description =
     branding.metaDescription?.trim() ||
     'Discover verified Tamil Nadu farms, book village experiences and farm stays, enjoy Patti Samayal dining, and connect directly with local farmers.';
-  const favicon = resolveAssetUrl(apiUrl, branding.faviconUrl) || `${siteUrl}/icon.svg`;
+  const favicon = resolveAssetUrl(apiUrl, branding.faviconUrl) || `${siteUrl}/icon.png`;
+  const appleIcon = resolveAssetUrl(apiUrl, branding.faviconUrl) || `${siteUrl}/apple-icon.png`;
   const ogImage = resolveAssetUrl(apiUrl, branding.ogImageUrl) || `${siteUrl}/images/hero-village.jpg`;
 
   return {
@@ -67,7 +68,15 @@ export async function generateMetadata(): Promise<Metadata> {
         'max-snippet': -1,
       },
     },
-    icons: { icon: favicon, shortcut: favicon, apple: favicon },
+    icons: {
+      icon: [
+        { url: favicon },
+        { url: '/favicon.ico', sizes: 'any' },
+        { url: '/icon.png', type: 'image/png', sizes: '192x192' },
+      ],
+      shortcut: favicon,
+      apple: appleIcon,
+    },
     openGraph: {
       type: 'website',
       siteName: 'TTPS — Thatha Thottam · Patti Samayal',

@@ -25,7 +25,8 @@ export async function generateMetadata(): Promise<Metadata> {
     // Graceful fallback to defaults during static build / API downtime
   }
 
-  const favicon = resolveAssetUrl(apiUrl, branding.faviconUrl);
+  const favicon = resolveAssetUrl(apiUrl, branding.faviconUrl) || '/icon.png';
+  const appleIcon = resolveAssetUrl(apiUrl, branding.faviconUrl) || '/apple-icon.png';
   const ogImage = resolveAssetUrl(apiUrl, branding.ogImageUrl);
 
   return {
@@ -34,7 +35,15 @@ export async function generateMetadata(): Promise<Metadata> {
     ...(branding.metaKeywords
       ? { keywords: branding.metaKeywords.split(',').map((k) => k.trim()).filter(Boolean) }
       : {}),
-    ...(favicon ? { icons: { icon: favicon, shortcut: favicon, apple: favicon } } : {}),
+    icons: {
+      icon: [
+        { url: favicon },
+        { url: '/favicon.ico', sizes: 'any' },
+        { url: '/icon.png', type: 'image/png', sizes: '192x192' },
+      ],
+      shortcut: favicon,
+      apple: appleIcon,
+    },
     openGraph: {
       title: branding.portalTitle,
       description: branding.metaDescription,

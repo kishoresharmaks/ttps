@@ -23,6 +23,11 @@ vi.mock('react-native', () => ({
   StatusBar: { currentHeight: 24 },
 }));
 
+vi.mock('../../lib/brand-assets', () => ({
+  APP_ICON_SOURCE: { uri: 'mock-icon.png' },
+  APP_LOGO_SOURCE: { uri: 'mock-logo.png' },
+}));
+
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));

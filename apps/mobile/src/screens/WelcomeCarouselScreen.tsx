@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Ellipse, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { getCoverMediaUrl } from '../components/home/home-helpers';
 import { AppIcon, AppIconName } from '../components/ui';
+import { APP_LOGO_SOURCE } from '../lib/brand-assets';
 import { MobileFarmCardItem, fetchMobileFarmsPage } from '../mobile-api';
 import { colors, radius, spacing } from '../theme';
 
@@ -312,7 +313,7 @@ export function WelcomeCarouselScreen({
         {/* Persistent Top Overlay Bar */}
         <View style={[styles.topBar, { paddingTop: Math.max(insets.top, 12) }]}>
           <View style={styles.brandMark}>
-            <AppIcon name="leaf" size={14} color={colors.deepHarvestGreen} strokeWidth={2.4} />
+            <Image source={APP_LOGO_SOURCE} style={styles.brandLogoImg} resizeMode="contain" />
             <Text style={styles.brandMarkText}>TTPS</Text>
           </View>
 
@@ -514,11 +515,16 @@ const styles = StyleSheet.create({
   brandMark: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(250,249,246,0.94)',
+    gap: 6,
+    backgroundColor: 'rgba(255,255,255,0.94)',
     borderRadius: radius.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingLeft: 4,
+    paddingRight: 12,
+    paddingVertical: 4,
+  },
+  brandLogoImg: {
+    width: 24,
+    height: 24,
   },
   brandMarkText: {
     color: colors.deepHarvestGreen,
