@@ -6,7 +6,19 @@ const SITE_URL = (process.env['NEXT_PUBLIC_SITE_URL'] ?? 'https://thathathotam.c
   '',
 );
 
-const STATIC_PATHS = ['', '/farms', '/events', '/help', '/privacy', '/terms', '/licenses'];
+const STATIC_PATHS = [
+  '',
+  '/farms',
+  '/events',
+  '/help',
+  '/privacy',
+  '/terms',
+  '/refund-policy',
+  '/delete-account',
+  '/contact',
+  '/community-guidelines',
+  '/licenses',
+];
 
 export const dynamic = 'force-dynamic';
 

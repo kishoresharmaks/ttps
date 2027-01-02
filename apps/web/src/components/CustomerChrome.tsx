@@ -522,6 +522,21 @@ export function CustomerMeadowFooter({ locale }: { locale: SupportedLocale }) {
                 <Link href={`/${locale}/terms`} className="hover:text-[#244B35]">
                   {t.web.termsTitle}
                 </Link>
+                <Link href={`/${locale}/refund-policy`} className="hover:text-[#244B35]">
+                  {locale === 'ta' ? 'ரத்து & பணத் திரும்பல்' : 'Cancellation & Refund'}
+                </Link>
+                <Link href={`/${locale}/delete-account`} className="hover:text-[#244B35]">
+                  {locale === 'ta' ? 'கணக்கு நீக்கம்' : 'Delete Account'}
+                </Link>
+                <Link href={`/${locale}/contact`} className="hover:text-[#244B35]">
+                  {locale === 'ta' ? 'தொடர்பு & குறைதீர்ப்பு' : 'Contact & Grievance'}
+                </Link>
+                <Link href={`/${locale}/community-guidelines`} className="hover:text-[#244B35]">
+                  {locale === 'ta' ? 'பாதுகாப்பு வழிகாட்டல்கள்' : 'Safety Guidelines'}
+                </Link>
+                <Link href={`/${locale}/licenses`} className="hover:text-[#244B35]">
+                  {locale === 'ta' ? 'உரிமங்கள்' : 'Licenses'}
+                </Link>
               </div>
             </div>
           </div>

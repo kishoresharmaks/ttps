@@ -38,6 +38,15 @@ export function WebFooter({ locale }: { locale: SupportedLocale }) {
           <Link href={`/${locale}/terms`} className="transition hover:text-white">
             {t.web.termsTitle}
           </Link>
+          <Link href={`/${locale}/refund-policy`} className="transition hover:text-white">
+            {locale === 'ta' ? 'பணத் திரும்பல்' : 'Refund Policy'}
+          </Link>
+          <Link href={`/${locale}/delete-account`} className="transition hover:text-white">
+            {locale === 'ta' ? 'கணக்கு நீக்கம்' : 'Delete Account'}
+          </Link>
+          <Link href={`/${locale}/contact`} className="transition hover:text-white">
+            {locale === 'ta' ? 'தொடர்புக்கு' : 'Contact'}
+          </Link>
           <Link href={`/${locale}/help`} className="transition hover:text-white">
             {t.web.helpTitle}
           </Link>

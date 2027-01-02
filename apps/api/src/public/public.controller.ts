@@ -16,6 +16,7 @@ import { z } from 'zod';
 import type { Response } from 'express';
 import { Public, RequireMfa, RequirePermissions, RequireRoles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { LegalService } from './legal.service';
 import { PublicService } from './public.service';
 import { ANALYTICS_REPORT_CATEGORIES, buildAnalyticsReportCsv } from './analytics-report';
 import { ShareContextService, type ShareEntityType } from './share-context.service';
@@ -36,8 +37,25 @@ const analyticsExportQuerySchema = z.object({
 export class PublicController {
   constructor(
     @Inject(PublicService) private readonly publicService: PublicService,
-    @Inject(ShareContextService) private readonly shareContextService: ShareContextService
+    @Inject(ShareContextService) private readonly shareContextService: ShareContextService,
+    @Inject(LegalService) private readonly legalService: LegalService
   ) {}
+
+  @Public()
+  @Get('legal')
+  @ApiOperation({ summary: 'List published legal and policy documents (en/ta)' })
+  listLegalDocuments(@Query('locale') rawLocale?: string) {
+    const locale = rawLocale === 'ta' ? 'ta' : 'en';
+    return this.legalService.listPublished(locale);
+  }
+
+  @Public()
+  @Get('legal/:slug')
+  @ApiOperation({ summary: 'Get a published legal or policy document by slug and locale' })
+  getLegalDocument(@Param('slug') slug: string, @Query('locale') rawLocale?: string) {
+    const locale = rawLocale === 'ta' ? 'ta' : 'en';
+    return this.legalService.getBySlug(slug, locale);
+  }
 
   @Public()
   @Get('share/:type/:id')

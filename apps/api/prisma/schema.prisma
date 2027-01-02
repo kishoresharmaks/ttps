@@ -2121,3 +2121,23 @@ model FarmClick {
   @@index([farmId, recordedAt])
   @@map("farm_clicks")
 }
+
+model LegalDocument {
+  id            String   @id @default(uuid()) @db.Uuid
+  slug          String
+  locale        String   @default("en")
+  title         String
+  subtitle      String?
+  summary       String?
+  sections      Json
+  effectiveDate String?  @map("effective_date")
+  version       String   @default("1.0")
+  isPublished   Boolean  @default(true) @map("is_published")
+  sortOrder     Int      @default(0) @map("sort_order")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@unique([slug, locale])
+  @@index([isPublished, sortOrder])
+  @@map("legal_documents")
+}
