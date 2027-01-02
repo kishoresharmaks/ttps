@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type { NextConfig } from 'next';
 
 const isProd = process.env.NODE_ENV === 'production';
@@ -26,6 +27,7 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   transpilePackages: ['@ttps/shared'],
+  outputFileTracingRoot: path.join(__dirname, '../..'),
   async headers() {
     return [
       {

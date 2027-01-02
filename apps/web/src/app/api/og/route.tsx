@@ -109,7 +109,6 @@ export async function GET(req: NextRequest) {
         <div
           style={{
             position: 'relative',
-            zIndex: 2,
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
